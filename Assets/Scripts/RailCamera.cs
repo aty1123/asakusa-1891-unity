@@ -3,8 +3,8 @@ using UnityEngine;
 // All offsets are applied in train or track space, including after a floating-origin shift.
 public sealed partial class RailDrive
 {
-    static readonly string[] viewNames = { "운전석", "객실", "차외 궤도", "승강장", "자유 카메라" };
-    static readonly float[] baseFov = { 54, 57, 51, 52, 58 };
+    static readonly string[] viewNames = { "운전석", "객실", "차외 궤도", "승강장", "자유 카메라", "후방 확인" };
+    static readonly float[] baseFov = { 54, 57, 51, 52, 58, 61 };
     Vector2 angles, smoothAngles, interiorShift;
     float lens, orbitDistance = 11, orbitPivot = -5, freeAlong, lateral = 3.4f, height = 2.6f, platformSide = 1;
     bool cameraTouch, pairTouch;
@@ -83,7 +83,7 @@ public sealed partial class RailDrive
     void Rotate(Vector2 delta)
     {
         angles.x += delta.x * 118;
-        if (view == 0) angles.x = Mathf.Clamp(angles.x, -92, 92);
+        if (view == 0 || view == 5) angles.x = Mathf.Clamp(angles.x, -92, 92);
         angles.y = Mathf.Clamp(angles.y + delta.y * 88, view == 2 ? -72 : -66, view == 2 ? 6 : 66);
     }
     void Zoom(float amount)
@@ -122,7 +122,7 @@ public sealed partial class RailDrive
             var seat = view == 0 ? new Vector3(-.55f, 2.66f, -1.96f) : new Vector3(-.15f, 2.47f, -2.98f);
             var forward = view == 0 ? new Vector3(.02f, -.33f, 3.74f) : new Vector3(.17f, -.28f, -10.36f);
             pos = head.TransformPoint(seat + new Vector3(interiorShift.x, interiorShift.y, 0));
-            facing = head.rotation * Quaternion.LookRotation(forward) * tilt;
+            facing = head.rotation * Quaternion.LookRotation(forward) * tilt * Quaternion.Euler(0,0,-sway*.18f);
         }
         else if (view == 2)
         {
@@ -138,6 +138,13 @@ public sealed partial class RailDrive
             pos = rail.SouthPoint(stationEye) + rail.SouthFacing(stationEye) * new Vector3(platformSide * 3.3f, 2.69f, 0);
             var aim = rail.SouthPoint(Mathf.Clamp(m - 4, stationEye - 18, stationEye + 23)) + Vector3.up * 2.13f;
             facing = Quaternion.LookRotation(aim - pos) * tilt;
+        }
+        else if(view==5)
+        {
+            float tail=m-18*cars.Length;
+            var rear=rail.SouthFacing(tail)*Quaternion.Euler(0,180,0);
+            pos=rail.SouthPoint(tail)+rear*new Vector3(interiorShift.x,2.72f+interiorShift.y,.52f);
+            facing=rear*Quaternion.Euler(5,0,0)*tilt;
         }
         else
         {

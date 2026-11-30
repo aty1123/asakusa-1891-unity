@@ -35,14 +35,14 @@ public sealed class RailSimStock
             for (int j=0;j<2;j++) trucks[i,j]=named[$"Bogie{i+1}_{j+1}"];
         }
     }
-    public void Pose(RailAssets route,float distance,bool left,float opened)
+    public void Pose(RailAssets route,float distance,bool left,float opened,float[] roll,float[] pitch,float[] slack)
     {
         for (int i=0;i<Cars.Length;i++)
         {
             bool reversed=i==3;
-            float front=distance-18*i-3, rear=front-12;
+            float front=distance-18*i-slack[i]-3, rear=front-12;
             var direction=(route.SouthPoint(front)-route.SouthPoint(rear)).normalized;
-            Cars[i].SetPositionAndRotation(route.SouthPoint(front)+direction*3,Quaternion.LookRotation(direction));
+            Cars[i].SetPositionAndRotation(route.SouthPoint(front)+direction*3,Quaternion.LookRotation(direction)*Quaternion.Euler(pitch[i],0,roll[i]));
             for (int j=0;j<2;j++)
             {
                 float s=((j==0)!=reversed)?front:rear;

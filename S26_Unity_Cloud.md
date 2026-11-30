@@ -2,26 +2,16 @@
 
 Unity 6000.0.84f1과 URP 17.0.4를 사용한다. 신규 설치 기본 편성은 초기 1001F 8량이다. 정차 중 설정의 운행 탭에서 1891F 4량으로 새 운행을 시작할 수 있다.
 
-## 이미 연결한 저장소 업데이트
+## S26에서 1.5.0 업데이트
 
-이번 Asakusa_1001F_Unity6_URP.zip을 Download 폴더에 저장한다. 같은 이름이 여러 개면 아래 명령이 1.4 업데이트가 들어 있는 ZIP을 찾는다.
+기존 저장소가 연결되어 있으면 휴대폰 다운로드 폴더에 Asakusa_Update_150.zip을 저장한다. Termux에서 다음을 실행한다.
 
 ```bash
-pkg install git gh unzip
-update_cab() {
-  local z kit=Asakusa1001Unity/PhoneUpdate140
-  for z in "$HOME"/storage/downloads/Asakusa_1001F_Unity6_URP*.zip; do
-    [ -f "$z" ] || continue
-    unzip -Z1 "$z" "$kit/update-140.sh" >/dev/null 2>&1 || continue
-    unzip -oq "$z" "$kit/*" -d "$HOME/keikyu-140" && bash "$HOME/keikyu-140/$kit/update-140.sh"
-    return
-  done
-  echo "Download 폴더에서 이번 1.4 ZIP을 찾지 못했습니다."
-}
-update_cab
+unzip -oq "$HOME/storage/downloads/Asakusa_Update_150.zip" -d "$HOME/keikyu-150" &&
+bash "$HOME/keikyu-150/Asakusa1001Unity/PhoneUpdate150/update-150.sh"
 ```
 
-업로드 완료 후 Unity Cloud의 해당 Android 설정에서 출력된 커밋의 새 빌드를 실행한다. 저장소가 처음인 경우에는 프로젝트 전체를 풀고 Asakusa1001Unity 디렉터리의 phone-upload.sh를 실행한다.
+전체 프로젝트 Asakusa_1001F_Unity6_URP.zip에도 같은 경로의 스크립트가 들어 있다. 전체 ZIP을 받았다면 위 첫 줄의 파일 이름만 Asakusa_1001F_Unity6_URP.zip으로 바꾼다. 출력된 커밋 번호를 Unity Cloud에서 선택해 Android APK 빌드를 시작한다. 저장소를 처음 만드는 경우 전체 ZIP의 Asakusa1001Unity/phone-upload.sh를 사용한다.
 
 ## 2. Unity가 해당 저장소를 읽도록 연결하기
 

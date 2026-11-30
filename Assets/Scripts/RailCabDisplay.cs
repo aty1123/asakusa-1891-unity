@@ -8,15 +8,15 @@ public sealed partial class RailDrive
         Edge = new Color32(63, 81, 96, 255), Ink = new Color32(241, 245, 242, 255),
         Muted = new Color32(169, 189, 198, 255), Teal = new Color32(95, 224, 194, 255),
         Amber = new Color32(255, 186, 100, 255), Red = new Color32(255, 110, 104, 255);
-    static readonly string[] tabs = { "카메라", "조명 · 화면", "소리", "운행" };
+    static readonly string[] tabs = { "카메라", "조명 · 화면", "소리", "운행", "주행 설정" };
     static readonly string[] doorStates = { "열림", "닫는 중", "잠김", "여는 중" };
     GUIStyle lettering, touchKey;
     int tab, stops, preciseStops;
     float errorTotal, lastError;
     bool recovered, hidden, assist = true;
     string lastStopText = "";
-    int NextStop => Mathf.Max(6, station - 1);
-    float Remaining => Marker(NextStop) - m;
+    int NextStop => doors!=Doors.Locked && station==target?Mathf.Clamp(station-motionSign,LastStopIndex,19):target;
+    float Remaining => DirectedGap(Marker(NextStop));
     string HandleName => notch == -6 ? "EB" : notch < 0 ? "B" + -notch : notch > 0 ? "P" + notch : "N";
     Color HandleColor => notch == -6 ? Red : notch < 0 ? Amber : notch > 0 ? Teal : Ink;
 
@@ -47,11 +47,11 @@ public sealed partial class RailDrive
         float w = a.width / scale, h = a.height / scale;
         if (hidden) return y < 66 && x > w - 110;
         if (view == 4 && x > w - 116 && y >= 84 && y <= 140) return true;
-        return (y < 84 && (x < 392 || x > w - 343)) || y > h - 91;
+        return (y < 84 && (x < 495 || x > w - 343)) || y > h - 91;
     }
     void OpenPanel(int page)
     {
-        settings = true; tab = page; AudioListener.pause = true;
+        panelNotice=""; settings = true; tab = page; AudioListener.pause = true;
     }
     void ClosePanel() { settings = false; AudioListener.pause = false; }
     void OnDisable() { if (settings) AudioListener.pause = false; }
@@ -78,6 +78,7 @@ public sealed partial class RailDrive
         GUI.matrix = Matrix4x4.TRS(new Vector3(a.x, Screen.height - a.yMax, 0), Quaternion.identity, new Vector3(scale, scale, 1));
         try
         {
+            if (incident) { IncidentHud(w,h); return; }
             if (completed) { Results(w, h); return; }
             if (settings) { ControlsPanel(w, h); return; }
             if (hidden)
@@ -130,6 +131,12 @@ public sealed partial class RailDrive
         TextAt(260, 33, 104, 35, next.code, 23, Teal, TextAnchor.MiddleRight, true);
         float progress = Mathf.InverseLerp(Marker(station), Marker(NextStop), m);
         Fill(16, 75, 366, 3, Edge); Fill(16, 75, 366 * progress, 3, Teal);
+        string direction=reverser>0?"전진":reverser<0?"후진":"방향 중립";
+        float mid=390;
+        if(Key(mid,12,100,50,direction,Teal))OpenPanel(4);
+        bool ahead=gapToSignal>=0&&gapToSignal<250;
+        TextAt(mid+113,14,266,44,(protection?"보호 ON":"보호 OFF")+
+            (ahead?(redSignal?"   정지  ":"   진행  ")+Distance(gapToSignal):""),16,ahead&&redSignal?Red:Muted);
         if (Key(w - 336, 12, 140, 50, viewNames[view], Teal)) OpenPanel(0);
         if (Key(w - 188, 12, 92, 50, "설정", Ink)) OpenPanel(1);
         if (Key(w - 88, 12, 76, 50, "숨김", Muted)) hidden = true;
@@ -158,10 +165,10 @@ public sealed partial class RailDrive
         string side = Left(NextStop) ? "왼쪽" : "오른쪽";
         TextAt(538, y + 4, usable - 20, 22, $"{next.code}   {side} 승강장", 14, Muted);
         TextAt(538, y + 25, usable - 20, 38, Distance(remaining), 26, Ink, TextAnchor.MiddleLeft, true);
-        if (Key(right - 310, y, 122, 68, doors == Doors.Open ? "문 닫기" : doors == Doors.Locked ? (remaining < -4 && v < .025f ? "정위치 복귀" : "문 열기") : doorStates[(int)doors], Teal))
+        if (Key(right - 310, y, 122, 68, doors == Doors.Open ? "문 닫기" : doors == Doors.Locked ? (protection && remaining < -4 && v < .025f ? "정위치 복귀" : "문 열기") : doorStates[(int)doors], Teal))
             Door();
-        if (Key(right - 182, y, 86, 68, "방송", Ink)) audioRig.Announce(next.code);
-        if (Key(right - 90, y, 90, 68, "발차음", Ink)) audioRig.Platform("depart1");
+        if (Key(right - 182, y, 86, 68, "방송", Ink)) AnnounceNext(true);
+        if (Key(right - 90, y, 90, 68, "발차음", Ink)) StationChime("depart1",view==3?platformStation:Nearest());
 
         string hint = feedback;
         if (doors == Doors.Closing || doors == Doors.Opening) hint = "출입문 " + doorStates[(int)doors];
@@ -170,7 +177,7 @@ public sealed partial class RailDrive
         {
             // The service guide uses the same B4 deceleration as the simulation, with one second for application.
             float grade = -rail.Sample(RailAssets.FileM(m - 9)).grade;
-            float decel = Mathf.Max(.25f, brake[4] * 1.11f + 9.80665f * grade);
+            float decel = Mathf.Max(.25f, brake[4] * 1.11f + 9.80665f * grade * motionSign);
             float estimate = v + v * v / (2 * decel);
             hint = $"B4 예상 제동거리  {estimate:0} m   ·   " + (estimate >= remaining ? "제동 확인" : $"여유  {remaining - estimate:0} m");
         }
@@ -199,19 +206,19 @@ public sealed partial class RailDrive
         TextAt(x + 22, y + 12, 495, 42, "운행 제어", 25, Ink, TextAnchor.MiddleLeft, true);
         if (Key(x + 580, y + 10, 96, 48, "운전 복귀", Teal)) { ClosePanel(); return; }
         for (int i = 0; i < tabs.Length; i++)
-            if (Key(x + 20 + i * 165, y + 72, 157, 49, tabs[i], i == tab ? Teal : Muted, i == tab)) tab = i;
+            if (Key(x + 20 + i * 132, y + 72, 126, 49, tabs[i], i == tab ? Teal : Muted, i == tab)) tab = i;
         float left = x + 20, top = y + 142;
         if (tab == 0)
         {
             for (int i = 0; i < viewNames.Length; i++)
                 if (Key(left + (i % 3) * 222, top + (i / 3) * 58, 210, 50, viewNames[i], i == view ? Teal : Ink, i == view))
                 { SelectView(i); ClosePanel(); return; }
-            if (Key(left + 444, top + 58, 210, 50, "시점 초기화", Muted)) { ResetView(); ClosePanel(); return; }
+            if (Key(left + 444, top + 124, 210, 50, "시점 초기화", Muted)) { ResetView(); ClosePanel(); return; }
             if (view == 4)
             {
                 if (Key(left, top + 124, 150, 50, "높이 −", Ink)) height = Mathf.Max(1, height - .5f);
                 if (Key(left + 160, top + 124, 150, 50, "높이 +", Ink)) height = Mathf.Min(9, height + .5f);
-                TextAt(left + 326, top + 124, 240, 50, $"카메라 높이  {height:0.0} m", 18, Muted);
+                TextAt(left + 326, top + 124, 114, 50, $"높이  {height:0.0} m", 18, Muted);
             }
             TextAt(left, top + 181, 654, 44, "한 손가락으로 둘러보기  ·  두 손가락으로 이동  ·  핀치로 확대", 16, Muted);
         }
@@ -232,13 +239,17 @@ public sealed partial class RailDrive
         }
         else if (tab == 2)
         {
-            SoundSwitch(left, top, 0, stock == null ? "1001F GTO 구동음" : "1891F 구동음", ref audioRig.tractionEnabled);
+            SoundSwitch(left, top, 0, audioRig.ModernBank ? "1891 전용 구동음" : "1001 GTO 구동음", ref audioRig.tractionEnabled);
             SoundSwitch(left, top, 1, "차륜 · 이음매", ref audioRig.runningEnabled);
             SoundSwitch(left, top, 2, "차내 방송", ref audioRig.announcements);
             SoundSwitch(left, top, 3, "출입문", ref audioRig.doorEnabled);
             SoundSwitch(left, top, 4, "승강장", ref audioRig.platformEnabled);
+            string mix=acoustics.Mode==2?"풍부":acoustics.Mode==1?"표준":"원음";
+            if(Key(left+332,top+120,319,51,"공간 음향   "+mix,Teal))acoustics.ChangeMix();
+            if(stock!=null && Key(left,top+178,651,50,
+                "1891 음원 선택   "+(audioRig.ModernBank?"1891 전용":"기존 1001 GTO"),Ink))audioRig.ToggleBank();
         }
-        else
+        else if(tab==3)
         {
             if (Key(left, top, 651, 50, "정차 제동 가이드   " + State(assist), Teal, assist))
             { assist = !assist; PlayerPrefs.SetInt("RailAssist", assist ? 1 : 0); }
@@ -247,6 +258,17 @@ public sealed partial class RailDrive
             TextAt(left, top + 120, 650, 40, $"직접 정차   {stops}회     ±1 m 이내   {preciseStops}회", 19, Ink);
             if (stops > 0) TextAt(left, top + 163, 650, 36, $"최근 오차   {Signed(lastError)} m     평균 절대 오차   {errorTotal / stops:0.00} m", 17, Muted);
         }
+        else OperationPanel(left,top);
+    }
+    void OperationPanel(float x,float y)
+    {
+        if(Key(x,y,208,50,"후진",reverser<0?Teal:Ink,reverser<0))SetDirection(-1);
+        if(Key(x+222,y,208,50,"방향 중립",reverser==0?Teal:Ink,reverser==0))SetDirection(0);
+        if(Key(x+444,y,208,50,"전진",reverser>0?Teal:Ink,reverser>0))SetDirection(1);
+        if(Key(x,y+59,319,51,"신호 · 정차 보호   "+State(protection),protection?Teal:Amber,protection))ToggleProtection();
+        if(Key(x+332,y+59,319,51,waiting==null?"대기 열차 배치":"대기 열차 회수",Ink))ToggleWaiting();
+        TextAt(x,y+116,650,43,string.IsNullOrEmpty(panelNotice)?"정차 중 방향 선택 · 보호를 끄면 정지 신호와 역을 통과할 수 있어요.":panelNotice,17,Muted);
+        TextAt(x,y+167,650,44,$"무정차 통과   {passed}회",17,Ink);
     }
     static string State(bool enabled) => enabled ? "켜짐" : "꺼짐";
     void SoundSwitch(float x, float y, int index, string title, ref bool enabled)

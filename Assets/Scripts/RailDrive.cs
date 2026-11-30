@@ -53,7 +53,7 @@ public sealed partial class RailDrive : MonoBehaviour
             graphicsFault="차량 셰이더 로드 오류 · "+SystemInfo.graphicsDeviceType+" · "+SystemInfo.graphicsDeviceName;
             Debug.LogError(graphicsFault);
         }
-        font=RailAssets.Get<Font>("RailFont");SetUpLighting();StopAtPlatform();ResetView();DrawScene();
+        font=RailAssets.Get<Font>("RailFont");SetUpLighting();InitOperations();StopAtPlatform();ResetView();DrawScene();
     }
     void SetUpLighting()
     {
@@ -80,55 +80,69 @@ public sealed partial class RailDrive : MonoBehaviour
     void FixedUpdate()
     {
         if(rail==null||settings||completed)return;
-        float dt=Time.fixedDeltaTime;elapsed+=dt;
+        float dt=Time.fixedDeltaTime;
+        if(incident){crashWorld.Step(dt);return;}
+        elapsed+=dt;UpdateSignals();
+        float oldM=m;
         if(doors==Doors.Closing||doors==Doors.Opening){
             bool opening=doors==Doors.Opening;doorTime+=dt;
             float t=Mathf.Clamp01((doorTime-(opening?.51f:.57f))/(opening?2.03f:2.75f));
             if(stock!=null)t=Mathf.Clamp01((doorTime-1.5f)/3f);
             float u=t*t*(3-2*t);leaf=opening?u:1-u;
             if(t>=1 && (stock==null || doorTime>=6f)){doors=opening?Doors.Open:Doors.Locked;
-                if(!opening){target=Mathf.Max(6,station-1);approachTone=departureVoice=false;}
-                if(opening&&station==6){completed=true;feedback="도영선 구간 운행 완료";}
+                if(!opening){Replan();}
+                if(opening&&station==6&&motionSign>0&&protection){completed=true;feedback="도영선 구간 운행 완료";}
             }
         }
         float grade=0;for(int i=0;i<cars.Length;i++)grade-=rail.Sample(RailAssets.FileM(m-9-18*i)).grade/cars.Length;
         float resistance=.012f+.00032f*v+.000030f*v*v;
-        float cmd=(notch>0&&doors==Doors.Locked)?power[notch]*Mathf.Min(stock==null?.982f:3.5f/3.6f,10.77f/Mathf.Max(.1f,v)):0;
+        float cmd=(notch>0&&reverser!=0&&doors==Doors.Locked)?power[notch]*Mathf.Min(stock==null?.982f:3.5f/3.6f,10.77f/Mathf.Max(.1f,v)):0;
+        float automatic=ProtectionBrake();
+        if(automatic>0)cmd=0;
         traction=Mathf.MoveTowards(traction,cmd,(cmd>traction?.87f:1.52f)*dt);
         float required=notch==-6?1.28f:notch<0?brake[-notch]*1.11f:0;
-        float demand=Mathf.Max(0,required-resistance);
+        float demand=Mathf.Max(0,Mathf.Max(required,automatic)-resistance);
         float reg=notch==-6?0:Mathf.Min(demand,Mathf.Min(.86f,10.77f/Mathf.Max(v,.1f)))*Mathf.Clamp01(v/2.5f);
         regen=Mathf.MoveTowards(regen,reg,1.6f*dt);air=Mathf.MoveTowards(air,Mathf.Max(0,demand-regen),(notch==-6?1.75f:.89f)*dt);
-        float a=traction-regen-air-9.80665f*grade-resistance;float old=v;
+        float a=traction-regen-air-9.80665f*grade*motionSign-resistance;float old=v;
         v=(doors!=Doors.Locked)?0f:Mathf.Max(0,v+a*dt);
         if(old<.0001f&&notch<=0)v=0;
-        m+=(v+old)*.5f*(a<0&&v==0&&old>0?Mathf.Min(dt,-old/a):dt);
+        m+=RailMotionRules.Travel(old,v,a,dt,motionSign);
         if(doors!=Doors.Locked)return;
-        if(!departureVoice&&m>Marker(station)+8&&v>1){departureVoice=true;audioRig.Announce(rail.stations[target].code);}
-        if(!approachTone&&Marker(target)-m<158&&v>1){approachTone=true;audioRig.Platform("approach");}
-        if(m>Marker(target)+4 && (v>.025f || notch>0)){notch=-6;feedback="정차 위치 초과 · 정지 후 정위치 복귀";}
+        if(protection && redSignal && gapToSignal>=0 && (m-oldM)*motionSign>=gapToSignal && v>0)
+        {m=signalAlong-motionSign*.15f;v=traction=regen=0;air=1.11f;}
+        AdvanceService(oldM);
+        if(!incident)Suspension(dt);
     }
     static readonly float[] power={0,.155f,.32f,.5f,.74f,1};
     static readonly float[] brake={0,.19f,.38f,.58f,.79f,1};
     void Update(){
         if(rail==null)return;
+        if(incident){IncidentCamera();audioRig.ContactSound(crashWorld.Focus,crashWorld.Speed);return;}
         if(Input.GetKeyDown(KeyCode.UpArrow))Handle(notch+1);
         if(Input.GetKeyDown(KeyCode.DownArrow))Handle(notch-1);
         if(!settings && !completed && Input.GetKeyDown(KeyCode.C))ChangeView();if(Input.GetKeyDown(KeyCode.D))Door();
         if(settings)return;
         ReadCameraInput();
-        DrawScene();int near=Nearest();audioRig.Mix(v*3.6f,Mathf.Clamp(traction/.982f-regen/.86f,-1,1),view==4?3:view,m,view==4?freeAlong:stationEye,Mathf.Max(0,Mathf.Abs(m-Marker(near)+70)-78),v>.02f,cars,air);
+        DrawScene();
+        float listenAt=view==3?stationEye:view==4?freeAlong:view==2?m+orbitPivot:view==5?m-18*cars.Length:m-4;
+        acoustics.Position(view,DistanceFromPlatform(listenAt),leaf);
+        int speakerStation=broadcastStation;
+        float anchor=Marker(speakerStation)-72;
+        Vector3 speaker=rail.SouthPoint(anchor)+rail.SouthFacing(anchor)*new Vector3(Left(speakerStation)?-3.3f:3.3f,3.1f,0);
+        audioRig.PlaceSources(eye.transform.position,speaker,view,cars,Left(station),DistanceFromPlatform(listenAt),DistanceFromPlatform(m-9*cars.Length),acoustics.Mode!=0);
+        audioRig.Mix(v*3.6f,Mathf.Clamp(traction/.982f-regen/.86f,-1,1),view==4?3:view==5?2:view,m,DistanceFromPlatform(m-9),v>.02f,cars,air);
     }
-    void Handle(int n){if(completed||settings)return;if(n>0&&doors!=Doors.Locked){feedback="문 잠김 후 역행";return;}notch=Mathf.Clamp(n,-6,5);feedback="";}
-    int Nearest()=>Mathf.Abs(m-Marker(station)+72)<Mathf.Abs(m-Marker(target)+72)?station:target;
+    void Handle(int n){if(completed||settings||incident)return;if(n>0&&reverser==0){feedback="전진 또는 후진을 선택하세요.";return;}if(n>0&&doors!=Doors.Locked){feedback="문 잠김 후 역행";return;}notch=Mathf.Clamp(n,-6,5);feedback="";}
+    int Nearest()=>ClosestMarker(m,72);
     bool Left(int i)=>i!=6&&rail.stations[i].side=="left";
     void Door(){
         if(completed||settings)return;
         if(doors==Doors.Open){doors=Doors.Closing;doorTime=0;audioRig.Door(false);feedback="";return;}
         if(doors!=Doors.Locked||v>.025f||notch>0)return;
-        if(m-Marker(target)>4){recovered=true;m=Marker(target);v=traction=regen=0;notch=-5;feedback="정차 위치 복귀";return;}
+        if(protection && target!=station && Remaining < -4){recovered=true;m=Marker(target);v=traction=regen=0;notch=-5;feedback="정차 위치 복귀";return;}
         if(Mathf.Abs(m-Marker(target))>4){feedback="정지 표지 ±4 m 이내에서 개문";return;}
-        RecordArrival(m-Marker(target));station=target;doors=Doors.Opening;doorTime=0;audioRig.Door(true);
+        if(station!=target)RecordArrival(m-Marker(target));lastSafeStation=station=target;doors=Doors.Opening;doorTime=0;audioRig.Door(true);
         feedback=lastStopText;
     }
     void DrawScene()
@@ -148,12 +162,12 @@ public sealed partial class RailDrive : MonoBehaviour
                 g.AddComponent<MeshFilter>().sharedMesh=part;g.AddComponent<MeshRenderer>().sharedMaterial=rail.materials["world"];track.Add(n,g);
             }
         }
-        if(stock!=null)stock.Pose(rail,m,Left(station),leaf);
+        if(stock!=null)stock.Pose(rail,m,Left(station),leaf,roll,pitch,slack);
         else {
         for(int i=0;i<cars.Length;i++){
-            float f=m-18*i-2.65f,r=m-18*i-15.35f;
+            float f=m-18*i-slack[i]-2.65f,r=f-12.7f;
             var pf=rail.SouthPoint(f);var dir=(pf-rail.SouthPoint(r)).normalized;
-            cars[i].SetPositionAndRotation(pf+dir*2.65f,Quaternion.LookRotation(dir));
+            cars[i].SetPositionAndRotation(pf+dir*2.65f,Quaternion.LookRotation(dir)*Quaternion.Euler(pitch[i],0,roll[i]));
             for(int j=0;j<2;j++){float at=j==0?f:r;rail.named["truck_"+i+"_"+j].SetPositionAndRotation(rail.SouthPoint(at),rail.SouthFacing(at));}
         }
         Shader.SetGlobalVector("_RailMotion",new Vector4(Left(station)?leaf:0,Left(station)?0:leaf,Mathf.Repeat(m/.43f,2*Mathf.PI),0));
@@ -173,6 +187,8 @@ public sealed partial class RailDrive : MonoBehaviour
                 people[i].SetPositionAndRotation(rail.SouthPoint(q)+rot*new Vector3(side*(2.43f+.66f*Mathf.Abs(Mathf.Sin(i*3.9f))),1.10f,0),rot*Quaternion.Euler(0,-side*90+13*Mathf.Sin(i*8),0));}
         }
         foreach(var p in people)p.gameObject.SetActive(Mathf.Abs(m-marker+72)<240);
+        PoseWaiting();
+        DrawSignals();
         OpposingService();
         PlaceCamera();
     }
@@ -184,6 +200,9 @@ public sealed partial class RailDrive : MonoBehaviour
             float front=18300-142-Timetable(tick);float dist=Mathf.Abs(front-72-at);
             if(dist<nearest){best=front;nearest=dist;}
         }
+        float travel=best-lastOpposingAlong;
+        if(Time.deltaTime>.0001f && Mathf.Abs(travel)<3)opposingSpeed=Mathf.Clamp(travel/Time.deltaTime,-45,45);
+        lastOpposingAlong=best;
         for(int i=0;i<8;i++){
             float d=best-9-i*18;var t=opposite[i];bool vis=nearest<330&&d>=-148&&d<=18400;t.gameObject.SetActive(vis);
             if(vis){var first=rail.NorthPoint(d+5.94f);var last=rail.NorthPoint(d-5.94f);t.SetPositionAndRotation((first+last)*.5f,Quaternion.LookRotation(first-last));}

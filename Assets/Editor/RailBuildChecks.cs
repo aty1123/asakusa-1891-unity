@@ -94,6 +94,12 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
         InspectStock();
         InspectSoundBank("Bank", false);
         InspectSoundBank("Bank1891", true);
+        foreach (string effect in new[] {"impact","scrape"})
+        {
+            string path="Assets/Resources/Rail/Audio/"+effect+".ogg";
+            var clip=AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+            if (!clip || clip.samples==0) throw new BuildFailedException("Missing contact sound: "+path);
+        }
     }
 
     static void InspectSoundBank(string name, bool modern)
