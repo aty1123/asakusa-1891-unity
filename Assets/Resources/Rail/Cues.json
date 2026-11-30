@@ -1,0 +1,202 @@
+[
+  {
+    "key": "field-open",
+    "source": "【六浦駅】京急1000形ドアチャイム・ドア開.mp3",
+    "start": 3.67,
+    "end": 6.98,
+    "event": "open",
+    "note": "Mutsuura recording, warning + movement/end impact"
+  },
+  {
+    "key": "field-close",
+    "source": "Keikyu 1000 type door closing 京急1000形のドアが閉まります#train #trainvideo #철도 #鉄道.mp3",
+    "start": 0.0,
+    "end": 4.06,
+    "event": "close",
+    "note": "closing recording with its embedded chime"
+  },
+  {
+    "key": "field-warn",
+    "source": "【六浦駅】京急1000形ドアチャイム・ドア開.mp3",
+    "start": 4.08,
+    "end": 5.57,
+    "event": "manual warning",
+    "note": "warning excerpt"
+  },
+  {
+    "key": "platform-approach",
+    "source": "【Tokyo Subway】Toei Subway station jingles collection.mp3",
+    "start": 5.18,
+    "end": 8.33,
+    "event": "approach",
+    "note": "A on screen; exclude I-only departure 3"
+  },
+  {
+    "key": "platform-depart1",
+    "source": "【Tokyo Subway】Toei Subway station jingles collection.mp3",
+    "start": 9.78,
+    "end": 16.37,
+    "event": "departure, user operated",
+    "note": "A on screen; exclude I-only departure 3"
+  },
+  {
+    "key": "platform-depart2",
+    "source": "【Tokyo Subway】Toei Subway station jingles collection.mp3",
+    "start": 19.31,
+    "end": 24.9,
+    "event": "departure, user operated",
+    "note": "A on screen; exclude I-only departure 3"
+  },
+  {
+    "key": "platform-gateopen",
+    "source": "【Tokyo Subway】Toei Subway station jingles collection.mp3",
+    "start": 37.31,
+    "end": 40.99,
+    "event": "platform screen door, preview",
+    "note": "A on screen; exclude I-only departure 3"
+  },
+  {
+    "key": "platform-gateclose",
+    "source": "【Tokyo Subway】Toei Subway station jingles collection.mp3",
+    "start": 41.7,
+    "end": 45.22,
+    "event": "platform screen door, preview",
+    "note": "A on screen; exclude I-only departure 3"
+  },
+  {
+    "key": "south-A19",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 2.79,
+    "end": 26.75,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A18",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 60.9,
+    "end": 73.2,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A17",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 103.85,
+    "end": 118.75,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A16",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 148.45,
+    "end": 160.63,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A15",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 197.6,
+    "end": 210.06,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A14",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 244.63,
+    "end": 279.1,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A13",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 318.48,
+    "end": 330.22,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A12",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 359.46,
+    "end": 366.1,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A11",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 416.15,
+    "end": 428.43,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A10",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 451.9,
+    "end": 464.95,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A09",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 495.41,
+    "end": 523.6,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A08",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 568.7,
+    "end": 585.9,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "south-A07",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 618.32,
+    "end": 649.15,
+    "event": "after departing previous station",
+    "note": "southbound on-board Japanese announcement"
+  },
+  {
+    "key": "neutral-A19",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 19.94,
+    "end": 24.34,
+    "event": "on-board next station",
+    "note": "station name only; trim before door side"
+  },
+  {
+    "key": "neutral-A18",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 61.43,
+    "end": 64.55,
+    "event": "on-board next station",
+    "note": "station name only; trim before door side"
+  },
+  {
+    "key": "neutral-A17",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 104.05,
+    "end": 107.05,
+    "event": "on-board next station",
+    "note": "station name only; trim before door side"
+  },
+  {
+    "key": "neutral-A16",
+    "source": "【LCD再現】都営浅草線・京急線 快特 羽田空港ゆき.mp3",
+    "start": 148.5,
+    "end": 152.02,
+    "event": "on-board next station",
+    "note": "station name only; trim before door side"
+  }
+]

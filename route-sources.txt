@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142126"><title>아사쿠사선 선형과 운전 물리 자료</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#142126;color:#e8edeb}body{max-width:47rem;margin:auto;padding:clamp(1rem,5vw,4rem);line-height:1.7}a{color:#acf0d8;text-underline-offset:.18rem}h1{line-height:1.3}h2{font-size:1.25rem;margin-top:2rem}table{border-collapse:collapse;width:100%;font-size:.98rem}td,th{border-bottom:1px solid #435451;padding:.45rem;text-align:left}th:first-child{width:48%}p{margin:.65rem 0}
+</style></head><body>
+<main><h1>아사쿠사선 선형과 운전 물리</h1>
+<h2>20개 역과 선로</h2>
+<p>니시마고메 A01에서 오시아게 A20까지의 영업거리는 18.3 km다. 역 순서와 영업거리는 도쿄도 고시와 거리표, 승강장 형식·깊이는 도쿄도 교통국의 2019년 시설 현황을 따랐다. 지도에서 추출한 역 중심을 각 영업거리와 연결하고, 게임의 정차 지점에는 8량 편성 길이의 절반을 반영했다.</p>
+<p><a href="https://www.reiki.metro.tokyo.lg.jp/reiki/reiki_honbun/g101RG00001683.html">도쿄도 노선 및 구간 고시</a> · <a href="https://www.tokyometro.jp/support/guide/operation/pdf/information_20250315.pdf">도쿄 메트로 노선 거리표</a> · <a href="https://www.kotsu.metro.tokyo.jp/about/service/pdf/kotsu_aramashi_2019.pdf">도쿄도 교통국 시설·운영 자료</a></p>
+<p>평면 선형에는 일본 국토교통성의 국토수치정보 「철도 데이터」 2023년판을 사용했다. 도쿄도 1호선 아사쿠사선에 해당하는 선분 44개와 역 20개의 위치를 추출하고 투영·연결한 다음, 지도 꼭짓점이 만드는 급격한 꺾임을 평활화해 방향을 10 m 간격으로 계산했다. 분기기의 상세 치수와 선로별 실측 곡률은 모형값이다.</p>
+<p>出典：国土交通省「国土数値情報（鉄道データ・令和5年度）」を加工して作成。 <a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2024.html">데이터와 이용 조건</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+<p>높이는 일본 국토지리원 표고 API에서 역 중앙 지표면의 표고를 얻고, 교통국이 발표한 역 깊이를 뺀 값으로 추정했다. 역 사이에서는 기울기가 부드럽게 변하고 정차 구역이 거의 평탄해지도록 연결했다. 아사쿠사와 혼조아즈마바시 사이 스미다강 횡단부의 저점은 지하화된 케이슨 구간을 표현한 추정값이다.</p>
+<p>出典：国土地理院 標高APIのデータを加工。 <a href="https://maps.gsi.go.jp/development/elevation_s.html">일본 국토지리원 표고 서비스</a> · <a href="https://www.jametro.or.jp/upload/topics/kqwAddpzynQY.pdf">일본 지하철협회, 스미다강 횡단 건설사</a></p>
+<h2>개문 방향과 운행</h2>
+<p>게임의 북행 전 구간은 니시마고메 2번선 출발, 센가쿠지 3번선, 오시아게 3번선 도착을 선택했다. 이 조건에서 세 곳 모두 진행 방향 왼쪽 문을 쓴다. 센가쿠지에서 게이큐선으로부터 직통하는 열차는 통상 4번선으로 들어가며 이때는 오른쪽 문을 연다. 실제 종착·분기역은 배정된 진로에 따라 개문 방향이 바뀐다. 전 구간 주행은 이 차량으로 노선을 익히는 시나리오다.</p>
+<p><a href="https://www.kotsu.metro.tokyo.jp/subway/asakusa/index.html">교통국 전체 역과 구내도</a> · <a href="https://wadattsu261.com/content/nishimagome-toeiasakusahome-info/">니시마고메 승강장</a> · <a href="https://wadattsu261.com/content/sengakuji-toeiasakusahome-info/">센가쿠지 승강장</a> · <a href="https://wadattsu261.com/content/oshiage-toeiasakusahome-info/">오시아게 승강장</a></p>
+<h2>차량과 물리</h2>
+<table><thead><tr><th>항목</th><th>게임에 사용한 기준</th></tr></thead><tbody>
+<tr><td>선구</td><td>최고 70 km/h · 1,435 mm · 직류 1,500 V</td></tr>
+<tr><td>초기형 알루미늄 차량</td><td>1량 18 m · 유도 전동기 190 kW · 1C8M</td></tr>
+<tr><td>기동 가속 / 상용 감속</td><td>0.97 / 1.11 m/s²</td></tr>
+<tr><td>제어</td><td>역행 5단 · 중립 · 상용 제동 5단 · 비상</td></tr>
+</tbody></table>
+<p>낮은 속도에서 점착력에 대응하는 견인력 한계, 속도가 올라간 뒤의 출력 한계, 속도에 따라 증가하는 주행 저항, 구배의 중력 성분을 적용했다. 제동력은 회생과 공기 제동으로 나눴고 정차 직전에는 회생 비율이 줄어든다. 개별 노치별 지령, 응답 시간, 탑승 하중, 공기저항 계수, 비상 감속도는 시나리오용 추정치다. 실제 노선의 C-ATS가 감시하는 신호·곡선 등 조건은 공개 자료에서 확인했다. 게임에 등장하는 각 신호와 제한 속도는 연습 운전용으로 배치했다.</p>
+<p><a href="https://www.keikyu.co.jp/company/pdf/handbook2020-2021_P023-046.pdf">게이큐 핸드북, 알루미늄 1000형 제원</a> · <a href="https://railf.jp/news/2017/11/26/201000.html">『철도팬』, 후기 차량 제동 단수 변경 기록</a> · <a href="https://tkihara18.exblog.jp/3335727/">2006년 게이큐 운전 관찰 기록</a> · <a href="https://www.kotsu.metro.tokyo.jp/information/service/pdf/06kosoku_train_a.pdf">도쿄도 교통국 신호 시스템</a></p>
+</main></body></html>

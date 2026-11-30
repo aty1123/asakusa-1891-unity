@@ -1,0 +1,18 @@
+1001편성·도영 아사쿠사선
+차체 외형과 편성 기준: https://www.keikyu.co.jp/ride/train/
+차량 번호와 방향: https://www.toqfan.com/2021/09/22/shareki/series/keikyu1000_2/simple-formations/
+TH-2100AM/AT · 2,100 mm 축거와 860 mm 차륜: https://rail.hobidas.com/library/7176/
+2003년 동형 대차 취재 사진과 설명을 참고했다. 대차 내부 배치, 주물 외형과 축상 세부는 도면이 없는 부분을 근사했다.
+운전대 패널 일부에는 Hahifuheho의 Keikyu 1001 cabin 사진(CC0)을 원근 보정해 사용했다.
+https://commons.wikimedia.org/wiki/File:Keikyu_1001_cabin.JPG
+Poly Haven의 CC0 재질을 색·스케일 보정해 아틀라스로 가공했다.
+https://polyhaven.com/a/concrete_wall_006
+https://polyhaven.com/a/concrete_wall_004
+https://polyhaven.com/a/concrete_floor_02
+https://polyhaven.com/a/gravel_floor
+승강장 멜로디의 화면상 노선·용도 표기: https://www.youtube.com/watch?v=pi13jQD0In4
+하네다공항행 LCD 원본: https://www.youtube.com/watch?v=A5rt3CC8X9c
+게임 음성은 사용자가 제공한 네 파일에서 발췌했다. 두 도어 녹음 차량이 1001편성이라는 식별은 확인되지 않았다. 구동음은 기존 합성 음원이다.
+초기 GTO 차량과 후대 안내방송 및 멜로디를 결합했다. 개별 역의 2002년 음향·실내 마감을 특정하지 않았다.
+
+1891 RailSim II conversion from the supplied MHI_京急新1000形1890番台 model. Original by 舞藻重工. Bogies よもぎ. Coupler hardware さいころ. Pantograph prototype 布団乾燥機. Source materials, meshes, placements and door travel retained. Original display textures designate a service independent of the simulated route. Supplemental working training console uses the existing simulation and approximates an operating position. The K.Y.Chung / Nanyue Express 5th-batch illustration was a separate visual reference.
