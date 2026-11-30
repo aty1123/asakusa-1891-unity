@@ -16,18 +16,8 @@ public static class BuildRail
     public static void EnsureProject()
     {
         if(EditorApplication.isCompiling || EditorApplication.isUpdating){EditorApplication.delayCall+=EnsureProject; return;}
-        if(!AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/RailURP.asset")){
-            var renderer=ScriptableObject.CreateInstance<UniversalRendererData>();
-            renderer.postProcessData=AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
-            AssetDatabase.CreateAsset(renderer,"Assets/RailRenderer.asset");
-            var pipeline=UniversalRenderPipelineAsset.Create(renderer);
-            pipeline.msaaSampleCount=4;pipeline.renderScale=1f;pipeline.supportsHDR=true;
-            pipeline.shadowDistance=55f;
-            AssetDatabase.CreateAsset(pipeline,"Assets/RailURP.asset");AssetDatabase.SaveAssets();
-        }
+        RailBuildChecks.UseDrivingPipeline();
         ConfigureAndroid();
-        var urp=AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/RailURP.asset");
-        GraphicsSettings.defaultRenderPipeline=urp;QualitySettings.renderPipeline=urp;
         if(!File.Exists(SceneFile)){
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             new GameObject("Asakusa Line").AddComponent<RailDrive>();
@@ -48,8 +38,8 @@ public static class BuildRail
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{GraphicsDeviceType.Vulkan,GraphicsDeviceType.OpenGLES3});
         EditorUserBuildSettings.buildAppBundle=false;
-        PlayerSettings.bundleVersion="1.2.0";
-        PlayerSettings.Android.bundleVersionCode=4;
+        PlayerSettings.bundleVersion="1.3.0";
+        PlayerSettings.Android.bundleVersionCode=6;
     }
     [MenuItem("Asakusa/Build Android APK")]
     public static void Android()

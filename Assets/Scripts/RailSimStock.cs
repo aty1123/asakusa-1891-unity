@@ -9,6 +9,14 @@ public sealed class RailSimStock
     readonly Transform[,] axles = new Transform[4,4];
     readonly Transform[,] doors = new Transform[4,4];
     readonly Transform[,] trucks = new Transform[4,2];
+    public static bool TryMaterialIndex(string name,out int index)
+    {
+        index=-1;
+        if(name.Length<8 || !name.StartsWith("K1891_",StringComparison.Ordinal))return false;
+        int a=name[6]-'0', b=name[7]-'0';
+        if((uint)a>9 || (uint)b>9)return false;
+        index=a*10+b;return true;
+    }
     public RailSimStock(Transform root)
     {
         var named = new Dictionary<string,Transform>();

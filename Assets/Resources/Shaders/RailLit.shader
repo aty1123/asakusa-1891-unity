@@ -3,17 +3,25 @@ Shader "Asakusa/Rail Lit"
  Properties {
   _BaseMap("Albedo atlas",2D)="white"{} _SignMap("Station signs",2D)="white"{}
   _Relief("Surface relief",2D)="bump"{} _Kind("Surface class",Float)=0
+  _LampRole("Lamp circuit", Float)=0
  }
  SubShader {
   Tags {"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque"}
   Cull Off
   Pass {
    Tags {"LightMode"="UniversalForward"}
+   Name "RailLitForward"
    HLSLPROGRAM
+   #pragma target 3.5
    #pragma vertex vert
    #pragma fragment frag
    #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
    #pragma multi_compile _ _ADDITIONAL_LIGHTS
+   #pragma multi_compile _ _FORWARD_PLUS
+   #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+   #pragma multi_compile_fragment _ _LIGHT_COOKIES
+   #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+   #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
    #pragma multi_compile_fragment _ _SHADOWS_SOFT
    #pragma multi_compile_fog
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
@@ -21,24 +29,16 @@ Shader "Asakusa/Rail Lit"
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
    TEXTURE2D(_SignMap); SAMPLER(sampler_SignMap);
    TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
-   CBUFFER_START(UnityPerMaterial)
-   float4 _BaseMap_ST; float _Kind;
-   CBUFFER_END
-   float4 _RailMotion;
-   float _Stride;
+   #include "RailGeometry.hlsl"
    struct Attr {float3 p:POSITION;half3 n:NORMAL;half4 c:COLOR;float2 uv:TEXCOORD0;float4 motion:TEXCOORD1;};
    struct Var {float4 p:SV_POSITION;float3 ws:TEXCOORD0;half3 n:TEXCOORD1;half4 c:COLOR;float2 uv:TEXCOORD2;float4 aux:TEXCOORD3;half fog:TEXCOORD4;};
    Var vert(Attr v){
      Var o=(Var)0;
-     if(_Kind<3.5){
-       if(abs(v.motion.x)>.1)v.p.z+=v.motion.y*(v.motion.x>0?_RailMotion.x:_RailMotion.y);
-       if(v.motion.z>0){float sn,cs;sincos(_RailMotion.z,sn,cs); float2 a=v.p.yz-v.motion.zw;v.p.yz=v.motion.zw+float2(cs*a.x+sn*a.y,-sn*a.x+cs*a.y);}
-       if(v.motion.z<-.5){v.p.z+=v.motion.w*_Stride*.225;v.p.y+=max(0.,v.motion.w*_Stride)*.063;}
-     }
-     o.ws=TransformObjectToWorld(v.p);o.p=TransformWorldToHClip(o.ws);o.n=TransformObjectToWorldNormal(v.n);
+     float3 normalOS=v.n; ApplyRailPose(v.p,normalOS,v.motion);
+     o.ws=TransformObjectToWorld(v.p);o.p=TransformWorldToHClip(o.ws);o.n=TransformObjectToWorldNormal(normalOS);
      o.c=v.c;o.uv=v.uv;o.aux=v.motion;o.fog=ComputeFogFactor(o.p.z);return o;
    }
-   half4 frag(Var i,bool front:SV_IsFrontFace):SV_Target{
+   half4 frag(Var i):SV_Target{
      half3 color=i.c.rgb;half metal=.12h;half smooth=.55h;half3 emission=0;
      float3 n=normalize(i.n);
      if(_Kind>3.5){
@@ -60,7 +60,18 @@ Shader "Asakusa/Rail Lit"
           emission=color*(level*level*.15+smoothstep(1.08,1.5,level)*3.);
         }
         metal=id==8?.72:0.;smooth=id==8?.76:(id==3?.54:.22);
-     }else if(_Kind>.5&&_Kind<1.5){ emission=color*2.; }
+     }else if(_Kind>.5&&_Kind<1.5){
+        // Role 2 combines upper, unlit lenses and lower tail markers in one mesh.
+        half drive=1;
+        if (_LampRole==1) drive=_RailLightLevels.x;
+        if (_LampRole==2) drive=(color.r>color.g*3)?_RailLightLevels.y:0.;
+        if (_LampRole==3) drive=_RailLightLevels.z;
+        if (_LampRole==4){color=lerp(half3(.222,.216,.181),half3(.94,.95,.82),saturate(_RailLightLevels.x));drive=_RailLightLevels.x;}
+        if (_LampRole==5){color=lerp(half3(.056,.021,.026),half3(.65,.019,.016),_RailLightLevels.y);drive=_RailLightLevels.y;}
+        if (_LampRole>0 && _LampRole<4) color*=lerp(.17,1.,saturate(drive));
+        emission=color*drive*(_LampRole==0?2.:3.8);
+        smooth=_LampRole==3?.35:.74;
+     }
      else if(_Kind>1.5){color*=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;metal=.03;smooth=.42;}
      else{half paint=saturate((color.r-max(color.g,color.b))*4.);smooth=lerp(.4,.72,paint);emission=color*.045;}
      float3 toEye=SafeNormalize(GetCameraPositionWS()-i.ws);
@@ -73,6 +84,39 @@ Shader "Asakusa/Rail Lit"
    }
    ENDHLSL
   }
-  UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+  Pass {
+   Name "RailShadowCaster"
+   Tags {"LightMode"="ShadowCaster"}
+   ZWrite On ZTest LEqual ColorMask 0
+   HLSLPROGRAM
+   #pragma target 3.5
+   #pragma vertex shadowVert
+   #pragma fragment shadowFrag
+   #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+   #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+   #include "RailGeometry.hlsl"
+   float3 _LightDirection;
+   float3 _LightPosition;
+   struct SA { float3 p:POSITION; float3 n:NORMAL; float4 motion:TEXCOORD1; };
+   float4 shadowVert(SA v):SV_POSITION {
+     ApplyRailPose(v.p,v.n,v.motion);
+     float3 ws=TransformObjectToWorld(v.p);
+     #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+      float3 lightDir=normalize(_LightPosition-ws);
+     #else
+      float3 lightDir=_LightDirection;
+     #endif
+     float4 clip=TransformWorldToHClip(ApplyShadowBias(ws,TransformObjectToWorldNormal(v.n),lightDir));
+     #if UNITY_REVERSED_Z
+      clip.z=min(clip.z,clip.w*UNITY_NEAR_CLIP_VALUE);
+     #else
+      clip.z=max(clip.z,clip.w*UNITY_NEAR_CLIP_VALUE);
+     #endif
+     return clip;
+   }
+   half4 shadowFrag():SV_Target { return 0; }
+   ENDHLSL
+  }
  }
 }
