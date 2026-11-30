@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: RailURP
   m_EditorClassIdentifier:
   m_RendererDataList:
-  - {fileID: 11400000, guid: ba6e69114eba6af4585b7b850051b2d9, type: 2}
+  - {fileID: 11400000, guid: 60688b14939f447d91c0b1f69c0998ea, type: 2}
   m_DefaultRendererIndex: 0
   m_RequireDepthTexture: 0
   m_RequireOpaqueTexture: 0

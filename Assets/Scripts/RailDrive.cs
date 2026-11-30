@@ -4,20 +4,20 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
-public sealed class RailDrive : MonoBehaviour
+public sealed partial class RailDrive : MonoBehaviour
 {
     RailAssets rail; RailAudio audioRig; Camera eye; Light[] lamps;
     RailSimStock stock;
-    RailLighting carLights; bool lightsPanel;
+    RailLighting carLights;
     Transform train; Transform[] cars=new Transform[8], opposite=new Transform[8], people=new Transform[15];
     Dictionary<int,GameObject> track=new Dictionary<int,GameObject>();
     float m,v,traction,regen,air=1.11f,elapsed,doorTime,leaf=1f,stationEye;
     int notch=-5,station=19,target=18,view,crowdStation=-1,block=int.MinValue;
-    bool departureVoice,approachTone,settings,touchLook,completed;
+    bool departureVoice,approachTone,settings,completed;
     enum Doors { Open,Closing,Locked,Opening }
     Doors doors=Doors.Open;
-    GUIStyle labelStyle,buttonStyle; Font font; string feedback="", graphicsFault;
-    Vector2 look; Light sun;
+    Font font; string feedback="", graphicsFault;
+    Light sun;
     float[] opposingTimes;
     [Serializable] class TimeList{public float[] rows;}
     void Start()
@@ -26,8 +26,13 @@ public sealed class RailDrive : MonoBehaviour
         Application.runInBackground=false;QualitySettings.antiAliasing=4;
         QualitySettings.globalTextureMipmapLimit=0;
         QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
-        bool is1891=PlayerPrefs.GetInt("RailSim1891",1)==1;
+        bool is1891=PlayerPrefs.GetInt("RailSim1891",0)==1;
         rail=new RailAssets();audioRig=gameObject.AddComponent<RailAudio>();audioRig.Init(is1891);
+        audioRig.tractionEnabled=PlayerPrefs.GetInt("RailSound0",1)!=0;
+        audioRig.runningEnabled=PlayerPrefs.GetInt("RailSound1",1)!=0;
+        audioRig.announcements=PlayerPrefs.GetInt("RailSound2",1)!=0;
+        audioRig.doorEnabled=PlayerPrefs.GetInt("RailSound3",1)!=0;
+        audioRig.platformEnabled=PlayerPrefs.GetInt("RailSound4",1)!=0;
         if(is1891){
             var prefab=Resources.Load<GameObject>("RailSim/Keikyu1891");
             if(!prefab)throw new InvalidOperationException("Missing RailSim 1891 prefab");
@@ -48,14 +53,14 @@ public sealed class RailDrive : MonoBehaviour
             graphicsFault="차량 셰이더 로드 오류 · "+SystemInfo.graphicsDeviceType+" · "+SystemInfo.graphicsDeviceName;
             Debug.LogError(graphicsFault);
         }
-        font=RailAssets.Get<Font>("RailFont");SetUpLighting();StopAtPlatform();DrawScene();
+        font=RailAssets.Get<Font>("RailFont");SetUpLighting();StopAtPlatform();ResetView();DrawScene();
     }
     void SetUpLighting()
     {
         eye=new GameObject("Driver camera").AddComponent<Camera>();eye.gameObject.AddComponent<AudioListener>();
         eye.nearClipPlane=.065f;eye.farClipPlane=290;eye.allowHDR=true;eye.allowMSAA=true;
         eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color(.024f,.034f,.041f);
-        eye.GetUniversalAdditionalCameraData().renderPostProcessing=true;
+        eye.GetUniversalAdditionalCameraData().renderPostProcessing=PlayerPrefs.GetInt("RailPost",1)!=0;
         RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.36f,.39f,.40f);
         RenderSettings.ambientEquatorColor=new Color(.22f,.23f,.22f);RenderSettings.ambientGroundColor=new Color(.12f,.13f,.14f);
         RenderSettings.fog=true;RenderSettings.fogColor=new Color(.095f,.13f,.14f);RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fogDensity=.004f;
@@ -101,7 +106,7 @@ public sealed class RailDrive : MonoBehaviour
         if(doors!=Doors.Locked)return;
         if(!departureVoice&&m>Marker(station)+8&&v>1){departureVoice=true;audioRig.Announce(rail.stations[target].code);}
         if(!approachTone&&Marker(target)-m<158&&v>1){approachTone=true;audioRig.Platform("approach");}
-        if(m>Marker(target)+5){notch=-6;feedback="정차 위치 초과 · 정지 후 정위치 복귀";}
+        if(m>Marker(target)+4 && (v>.025f || notch>0)){notch=-6;feedback="정차 위치 초과 · 정지 후 정위치 복귀";}
     }
     static readonly float[] power={0,.155f,.32f,.5f,.74f,1};
     static readonly float[] brake={0,.19f,.38f,.58f,.79f,1};
@@ -109,26 +114,23 @@ public sealed class RailDrive : MonoBehaviour
         if(rail==null)return;
         if(Input.GetKeyDown(KeyCode.UpArrow))Handle(notch+1);
         if(Input.GetKeyDown(KeyCode.DownArrow))Handle(notch-1);
-        if(Input.GetKeyDown(KeyCode.C))ChangeView();if(Input.GetKeyDown(KeyCode.D))Door();
-        if(Input.touchCount==1){var t=Input.GetTouch(0);
-            if(t.phase==TouchPhase.Began)touchLook=!settings&&!lightsPanel&&t.position.y>Screen.height*.23f&&t.position.y<Screen.height*.85f;
-            if(touchLook&&t.phase==TouchPhase.Moved){look.x+=t.deltaPosition.x/Screen.width*135;look.y=Mathf.Clamp(look.y+t.deltaPosition.y/Screen.height*79,-50,50);}
-        }
-        DrawScene();int near=Nearest();audioRig.Mix(v*3.6f,Mathf.Clamp(traction/.982f-regen/.86f,-1,1),view,m,stationEye,Mathf.Max(0,Mathf.Abs(m-Marker(near)+70)-78),v>.02f,cars,air);
+        if(!settings && !completed && Input.GetKeyDown(KeyCode.C))ChangeView();if(Input.GetKeyDown(KeyCode.D))Door();
+        if(settings)return;
+        ReadCameraInput();
+        DrawScene();int near=Nearest();audioRig.Mix(v*3.6f,Mathf.Clamp(traction/.982f-regen/.86f,-1,1),view==4?3:view,m,view==4?freeAlong:stationEye,Mathf.Max(0,Mathf.Abs(m-Marker(near)+70)-78),v>.02f,cars,air);
     }
-    void Handle(int n){if(completed||settings)return;if(n>0&&doors!=Doors.Locked){feedback="문 잠김 후 역행";return;}notch=Mathf.Clamp(n,-6,5);}
+    void Handle(int n){if(completed||settings)return;if(n>0&&doors!=Doors.Locked){feedback="문 잠김 후 역행";return;}notch=Mathf.Clamp(n,-6,5);feedback="";}
     int Nearest()=>Mathf.Abs(m-Marker(station)+72)<Mathf.Abs(m-Marker(target)+72)?station:target;
     bool Left(int i)=>i!=6&&rail.stations[i].side=="left";
     void Door(){
         if(completed||settings)return;
         if(doors==Doors.Open){doors=Doors.Closing;doorTime=0;audioRig.Door(false);feedback="";return;}
         if(doors!=Doors.Locked||v>.025f||notch>0)return;
-        if(m-Marker(target)>5){m=Marker(target);v=traction=regen=0;notch=-5;feedback="정차 위치 복귀";return;}
+        if(m-Marker(target)>4){recovered=true;m=Marker(target);v=traction=regen=0;notch=-5;feedback="정차 위치 복귀";return;}
         if(Mathf.Abs(m-Marker(target))>4){feedback="정지 표지 ±4 m 이내에서 개문";return;}
-        station=target;doors=Doors.Opening;doorTime=0;audioRig.Door(true);
-        feedback=string.Format("정차 오차 {0:+0.0;-0.0;0.0} m",m-Marker(station));
+        RecordArrival(m-Marker(target));station=target;doors=Doors.Opening;doorTime=0;audioRig.Door(true);
+        feedback=lastStopText;
     }
-    void ChangeView(){view=(view+1)%4;look=Vector2.zero;if(view==3)stationEye=Marker(Nearest())-27;}
     void DrawScene()
     {
         // Shift only at a standstill, when moving wheel/traction emitters are silent.
@@ -172,14 +174,8 @@ public sealed class RailDrive : MonoBehaviour
         }
         foreach(var p in people)p.gameObject.SetActive(Mathf.Abs(m-marker+72)<240);
         OpposingService();
-        var head=cars[0];Vector3 pos,aim;
-        if(view==0){pos=head.TransformPoint(-.55f,2.66f,-1.96f);aim=head.TransformPoint(-.53f,2.33f,1.78f);}
-        else if(view==1){pos=head.TransformPoint(-.15f,2.47f,-2.98f);aim=head.TransformPoint(.02f,2.19f,-13.34f);}
-        else if(view==2){pos=head.TransformPoint(side*3.35f,2.57f,10.6f);aim=head.TransformPoint(0,2.03f,-4.2f);}
-        else{pos=rail.SouthPoint(stationEye)+rail.SouthFacing(stationEye)*new Vector3(side*3.3f,2.69f,0);aim=rail.SouthPoint(Mathf.Clamp(m-4,stationEye-18,stationEye+23))+Vector3.up*2.13f;}
-        eye.fieldOfView=fovs[view];eye.transform.SetPositionAndRotation(pos,Quaternion.LookRotation(aim-pos)*Quaternion.Euler(-look.y,look.x,0));
+        PlaceCamera();
     }
-    static readonly float[] fovs={54,57,48,52};
     float Timetable(float n){int j=Mathf.FloorToInt(n);return Mathf.Lerp(opposingTimes[j],opposingTimes[j+1],n-j);}
     void OpposingService(){
         // Mirror the sampled stopping run in time and distance for northbound traffic.
@@ -193,48 +189,4 @@ public sealed class RailDrive : MonoBehaviour
             if(vis){var first=rail.NorthPoint(d+5.94f);var last=rail.NorthPoint(d-5.94f);t.SetPositionAndRotation((first+last)*.5f,Quaternion.LookRotation(first-last));}
         }
     }
-    void OnGUI(){
-        if(!font||rail==null)return;
-        float scale=Mathf.Min(Screen.width/1130f,Screen.height/525f);
-        GUI.matrix=Matrix4x4.TRS(Vector3.zero,Quaternion.identity,new Vector3(scale,scale,1));
-        float w=Screen.width/scale,h=Screen.height/scale;
-        if(labelStyle==null){labelStyle=new GUIStyle(GUI.skin.label){font=font,fontSize=22};buttonStyle=new GUIStyle(GUI.skin.button){font=font,fontSize=20};}
-        if(graphicsFault!=null)GUI.Label(new Rect(18,86,w-36,40),graphicsFault,labelStyle);
-        GUI.Box(new Rect(14,12,440,72),"");
-        GUI.Label(new Rect(27,16,427,34),rail.stations[doors==Doors.Locked?target:station].ko+"   "+rail.stations[doors==Doors.Locked?target:station].code,labelStyle);
-        GUI.Label(new Rect(27,46,420,34),$"{v*3.6f:0} km/h    {Mathf.Max(0,Marker(target)-m):0} m    "+(notch>0?"P"+notch:notch==0?"N":"B"+(-notch)),labelStyle);
-        if(GUI.Button(new Rect(w-260,12,124,49),views[view],buttonStyle))ChangeView();
-        if(GUI.Button(new Rect(w-130,12,118,49),"소리 설정",buttonStyle)){settings=!settings;lightsPanel=false;}
-        if(GUI.Button(new Rect(w-378,12,112,49),"등화",buttonStyle)){lightsPanel=!lightsPanel;settings=false;}
-        if(lightsPanel){
-            float left=w-378,top=69;
-            GUI.Box(new Rect(left,top,364,110),"");
-            string beam=carLights.Beam==0?"꺼짐":carLights.Beam==1?"감광":"상향";
-            if(GUI.Button(new Rect(left+6,top+5,174,47),"전조등 · "+beam,buttonStyle))carLights.NextBeam();
-            if(GUI.Button(new Rect(left+184,top+5,174,47),"후미등 · "+(carLights.Tail?"켜짐":"꺼짐"),buttonStyle))carLights.ToggleTail();
-            if(GUI.Button(new Rect(left+6,top+57,174,47),"객실등 · "+(carLights.Cabin?"켜짐":"꺼짐"),buttonStyle))carLights.ToggleCabin();
-            if(GUI.Button(new Rect(left+184,top+57,174,47),"운전실등 · "+(carLights.Desk?"켜짐":"꺼짐"),buttonStyle))carLights.ToggleDesk();
-        }
-        if(settings){
-            if(v<.01f && GUI.Button(new Rect(w/2-184,h/2+132,368,46),stock==null?"1891편성으로 새 운전":"1001편성으로 새 운전",buttonStyle)){
-                PlayerPrefs.SetInt("RailSim1891",stock==null?1:0);
-                PlayerPrefs.Save();
-                UnityEngine.SceneManagement.SceneManager.LoadScene(0);
-                return;
-            }
-            float cx=w/2-184,cy=h/2-131;GUI.Box(new Rect(cx,cy,368,262),"");
-            string[] titles={stock==null?"1001 구동음 · GTO":"1891 구동음 · 합성","차륜·이음매","차내 방송","출입문","승강장 소리"};
-            bool[] old={audioRig.tractionEnabled,audioRig.runningEnabled,audioRig.announcements,audioRig.doorEnabled,audioRig.platformEnabled};
-            for(int i=0;i<5;i++)if(GUI.Button(new Rect(cx+12,cy+8+i*49,344,45),titles[i]+(old[i]?"  켜짐":"  꺼짐"),buttonStyle))old[i]=!old[i];
-            audioRig.tractionEnabled=old[0];audioRig.runningEnabled=old[1];audioRig.announcements=old[2];audioRig.doorEnabled=old[3];audioRig.platformEnabled=old[4];return;
-        }
-        if(!string.IsNullOrEmpty(feedback))GUI.Label(new Rect(18,h-115,w-36,40),feedback,labelStyle);
-        float x=18;string[] keys={"− 제동","중립","역행 +",doors==Doors.Open?"문 닫기":"문 열기","차내 방송","발차음"};
-        for(int i=0;i<keys.Length;i++){if(GUI.Button(new Rect(x,h-66,142,53),keys[i],buttonStyle)){
-            switch(i){case 0:Handle(notch-1);break;case 1:Handle(0);break;case 2:Handle(notch+1);break;case 3:Door();break;
-            case 4:audioRig.Announce(rail.stations[target].code);break;case 5:audioRig.Platform("depart1");break;}
-        }x+=148;}
-        if(completed&&GUI.Button(new Rect(w-159,h-127,146,50),"다시 운전",buttonStyle))UnityEngine.SceneManagement.SceneManager.LoadScene(0);
-    }
-    static readonly string[] views={"운전석","객실","차외","승강장"};
 }

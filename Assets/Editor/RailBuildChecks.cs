@@ -10,7 +10,7 @@ using UnityEngine.Rendering.Universal;
 public sealed class RailBuildChecks : IPreprocessBuildWithReport
 {
     const string PipelinePath = "Assets/RailURP.asset";
-    const string StockPath = "Assets/Resources/RailSim/Keikyu1891.gltf";
+    const string StockPath = "Assets/Resources/RailSim/Keikyu1891.railstock";
     public int callbackOrder => -10000;
 
     internal static void UseDrivingPipeline()
@@ -40,20 +40,26 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
         }
     }
 
+    static bool rendererPrepared;
+
     static void ConfigureRenderer(UniversalRenderPipelineAsset pipeline)
     {
         const string path = "Assets/RailForwardPlus.asset";
         var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
-        if (!renderer){
-            const string packageRenderer = "Packages/com.unity.render-pipelines.universal/Runtime/Data/UniversalRendererData.asset";
-            var template = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(packageRenderer);
-            if (!template) throw new BuildFailedException("URP renderer resources are missing.");
-            renderer = Object.Instantiate(template);
+        const string packageData = "Packages/com.unity.render-pipelines.universal/Runtime/Data/";
+        var template = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(packageData + "UniversalRendererData.asset");
+        if (!template || !renderer) throw new BuildFailedException("Cannot load Universal Renderer at " + path);
+        if (!rendererPrepared)
+        {
+            // Preserve the asset identity that shader stripping reads, and inherit the installed URP revision's resources.
+            EditorUtility.CopySerialized(template, renderer);
             renderer.name = "RailForwardPlus";
             renderer.renderingMode = RenderingMode.ForwardPlus;
-            renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(
-                "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
-            AssetDatabase.CreateAsset(renderer, path);
+            renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(packageData + "PostProcessData.asset");
+            if (!renderer.postProcessData) throw new BuildFailedException("Missing URP post process data");
+            EditorUtility.SetDirty(renderer);
+            AssetDatabase.SaveAssets();
+            rendererPrepared = true;
         }
         var serialized = new SerializedObject(pipeline);
         var slot = serialized.FindProperty("m_RendererDataList").GetArrayElementAtIndex(0);
@@ -67,25 +73,16 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
     static void EnsureVolumeProfile()
     {
         const string path = "Assets/Resources/Optics/DrivingProfile.asset";
-        if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(path)) return;
-        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-        profile.name = "DrivingProfile";
-        AssetDatabase.CreateAsset(profile, path);
-        var tone = profile.Add<Tonemapping>();
-        tone.mode.Override(TonemappingMode.ACES);
-        var bloom = profile.Add<Bloom>();
-        bloom.threshold.Override(1.18f);bloom.intensity.Override(.21f);
-        bloom.highQualityFiltering.Override(true);bloom.scatter.Override(.62f);
-        AssetDatabase.AddObjectToAsset(tone, profile);
-        AssetDatabase.AddObjectToAsset(bloom, profile);
-        EditorUtility.SetDirty(profile);
-        AssetDatabase.SaveAssets();
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        if (!profile || !profile.TryGet<Tonemapping>(out _) || !profile.TryGet<Bloom>(out _) ||
+            !profile.TryGet<ColorAdjustments>(out _) || !profile.TryGet<Vignette>(out _))
+            throw new BuildFailedException("Missing driving optics component in " + path);
     }
     public void OnPreprocessBuild(BuildReport report)
     {
         if (report.summary.platform != BuildTarget.Android) return;
         UseDrivingPipeline();
-        if (GraphicsSettings.currentRenderPipeline != GraphicsSettings.defaultRenderPipeline)
+        if (QualitySettings.renderPipeline && QualitySettings.renderPipeline != GraphicsSettings.defaultRenderPipeline)
             throw new BuildFailedException("Android quality overrides the Asakusa URP asset.");
 
         var serialized = new SerializedObject(GraphicsSettings.defaultRenderPipeline);
@@ -94,36 +91,83 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
             !(renderers.GetArrayElementAtIndex(0).objectReferenceValue is UniversalRendererData))
             throw new BuildFailedException("RailURP is missing its Universal Renderer.");
 
-        // A cached import from the previous Built-in build retains the old glTF materials.
-        if (!HasDrivingMaterials())
-            AssetDatabase.ImportAsset(StockPath, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
-        if (!HasDrivingMaterials())
-            throw new BuildFailedException("Keikyu1891 has missing or Built-in materials after URP reimport. Run a clean Android build.");
-        Debug.Log("[Asakusa] Android uses RailURP. Forward+ renderer and 1891 materials inspected.");
+        InspectStock();
+        InspectSoundBank("Bank", false);
+        InspectSoundBank("Bank1891", true);
     }
 
-    static bool HasDrivingMaterials()
+    static void InspectSoundBank(string name, bool modern)
     {
-        var stock = AssetDatabase.LoadAssetAtPath<GameObject>(StockPath);
-        if (!stock) return false;
-        var materials = new HashSet<Material>();
-        foreach (var renderer in stock.GetComponentsInChildren<MeshRenderer>(true))
-            foreach (var material in renderer.sharedMaterials) materials.Add(material);
-        if (materials.Count == 0) return false;
-        bool hasBodyTexture = false;
-        bool head = false, tail = false;
-        foreach (var material in materials)
+        const string root = "Assets/Resources/Rail/";
+        var manifest = AssetDatabase.LoadAssetAtPath<TextAsset>(root + name + ".json");
+        if (!manifest) throw new BuildFailedException("Missing sound bank: " + name);
+        var bank = JsonUtility.FromJson<RailBank>(manifest.text);
+        var layers = modern ? new[] {bank.power, bank.brake, bank.roll, bank.switchPower, bank.switchBrake}
+                            : new[] {bank.power, bank.brake, bank.roll};
+        foreach (var layer in layers)
         {
-            if (!material || !material.shader || material.shader.name.Contains("Error")) return false;
-            if (AssetDatabase.GetAssetPath(material.shader).Contains("/Built-In/")) return false;
-            if(RailSimStock.TryMaterialIndex(material.name,out int id)){head|=id==33;tail|=id==65;}
-            foreach (var property in material.GetTexturePropertyNames())
+            if (layer == null || layer.Length == 0) throw new BuildFailedException("Empty audio layer in " + name);
+            foreach (var entry in layer)
             {
-                var texture = material.GetTexture(property);
-                if (texture && AssetDatabase.GetAssetPath(texture).StartsWith("Assets/")) hasBodyTexture = true;
+                string path = root + "Audio/" + entry.path;
+                var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (!clip || clip.samples <= 0) throw new BuildFailedException("Audio import failed: " + path);
             }
         }
-        return hasBodyTexture && head && tail;
+    }
+
+    // -1 denotes an intentionally solid-colour slot in the RailSim model.
+    static readonly int[] BodyMaps = {
+        0, -1, 1, 2, -1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, -1,
+        13, 14, 15, 16, 17, 18, 19, 20, 21, -1, -1, 22, 23, 24, 25, -1,
+        26, 27, 28, -1, 29, -1, 30, 31, 32, -1, -1, -1, -1, 33, 34, 35,
+        36, 4, -1, 37, -1, 38, 39, 40, 41, 42, 40, 43, 44, 45, 46, 47,
+        48, 49, 50,
+    };
+
+    static void InspectStock()
+    {
+        var stock = AssetDatabase.LoadAssetAtPath<GameObject>(StockPath);
+        if (!stock) throw new BuildFailedException("Stock prefab import failed: " + StockPath + ". See RailStockImporter errors.");
+        var slots = new HashSet<int>();
+        var textures = new HashSet<Texture>();
+        var failures = new List<string>();
+        foreach (var renderer in stock.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            var filter = renderer.GetComponent<MeshFilter>();
+            var materials = renderer.sharedMaterials;
+            if (!filter || !filter.sharedMesh || filter.sharedMesh.subMeshCount != materials.Length)
+                failures.Add(renderer.name + ": mesh/submesh slots inconsistent");
+            foreach (var mat in materials)
+            {
+                if (!mat || !mat.shader || mat.shader.name != "Universal Render Pipeline/Lit")
+                {
+                    failures.Add(renderer.name + ": " + (mat ? mat.name : "<empty material>") +
+                        " shader " + (mat && mat.shader ? mat.shader.name : "<missing>"));
+                    continue;
+                }
+                if (!RailSimStock.TryMaterialIndex(mat.name, out int id))
+                {
+                    failures.Add(renderer.name + ": unexpected " + mat.name);
+                    continue;
+                }
+                if (id >= BodyMaps.Length) { failures.Add(renderer.name + ": invalid slot " + id); continue; }
+                if (!slots.Add(id)) continue;
+                var map = mat.GetTexture("_BaseMap");
+                if (BodyMaps[id] < 0) continue;
+                string expected = $"Assets/RailSimArt/color_{BodyMaps[id]:00}.png";
+                if (!map || AssetDatabase.GetAssetPath(map) != expected)
+                    failures.Add(renderer.name + "/" + mat.name + ": expected _BaseMap " + expected);
+                else textures.Add(map);
+                if (mat.IsKeywordEnabled("_EMISSION") && mat.GetTexture("_EmissionMap") != map)
+                    failures.Add(renderer.name + "/" + mat.name + ": missing matching emission texture " + expected);
+            }
+        }
+        for (int i = 0; i < RailStockImporter.SlotCount; i++)
+            if (!slots.Contains(i)) failures.Add("Unbound stock slot: " + RailStockImporter.MaterialPath(i));
+        if (textures.Count != 51) failures.Add($"Stock uses {textures.Count}/51 expected albedo textures");
+        if (failures.Count > 0) throw new BuildFailedException(string.Join("\n", failures));
+        Debug.Log($"[Asakusa] Verified native 1891 with {slots.Count} URP materials and {textures.Count} albedo maps.");
     }
 }
 
