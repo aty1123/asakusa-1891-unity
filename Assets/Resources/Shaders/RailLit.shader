@@ -100,7 +100,34 @@ Shader "Asakusa/Rail Lit"
              color=lerp(color,luma.xxx,(1.-smoothstep(.24,.52,sat))*.94);
           metal=0;smooth=.28;
           // A single material, at a physical scale, per surface.
-          if(id==1||id==2||id==9||id==20||id==19){
+          if(id==23||id==24){
+             // Cast invert and removable covers. Physical UVs on each chamfer, no ballast map.
+             float2 shift=frac(_BedSeed.xy+_BedSeed.zz);
+             float2 basis=i.uv*(id==24?.98:.69)+shift;
+             float3 scan=RailScan(2,basis,i.ws,n,toEye,occlusion,smooth,metal);
+             float2 dirtUV=w.xz*float2(.54,.195)+shift;
+             float dust=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,RailTile(2,dirtUV),
+                 RailFoot(ddx(dirtUV)*RailScale),RailFoot(ddy(dirtUV)*RailScale)).g;
+             float runoff=(1.-smoothstep(.07,.34,abs(abs(w.x)-.725)));
+             float trace=smoothstep(.18,.51,dust);
+             float film=(.48+.52*trace)*runoff;
+             color*=lerp(1.,scan,id==24?.38:.46)*(.91+.14*trace)*(1.-.28*film);
+             smooth=clamp(.15+.29*smooth+film*.095,.14,.4);
+             occlusion*=.93-.14*runoff;
+             metal=0.;
+          }else if(id==25||id==26||id==27||id==28||id==29){
+             // Aged case paint, warning enamel, ceramic cover, column jacket, timber.
+             metal=id==25?.22:id==28?.065:0.;
+             smooth=id==25?.37:id==26?.39:id==27?.32:id==28?.46:.19;
+             coat=id==28?.14:id==26?.08:0.;
+             if(id==28) color=lerp(color,luma.xxx,.87);
+             if(id==29){
+                float2 fibres=float2(w.x*.27,w.z*9.);
+                float grain=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,RailTile(2,fibres),
+                    RailFoot(ddx(fibres)*RailScale),RailFoot(ddy(fibres)*RailScale)).g;
+                color*=.85+.28*grain;
+             }
+          }else if(id==1||id==2||id==9||id==20||id==19){
              int page=id==1?1:id==19?5:2;
              float2 basis=id==20?i.uv*2.2:id==19?i.uv*2.:i.uv;
              float3 scan=RailScan(page,basis,i.ws,n,toEye,occlusion,smooth,metal);
@@ -116,7 +143,7 @@ Shader "Asakusa/Rail Lit"
              }
           }else if(id==3||id==4||id==6||id==7){
              // Analytic, filtered grout. No second tile scan over a conflicting grid.
-             float2 grid=i.uv*(id==3?float2(3.333,3.333):id==6?float2(5.,5.):id==4?float2(1.7,3.3):float2(.6,3.));
+             float2 grid=i.uv*(id==3?float2(1.667,1.667):id==6?float2(8.,5.):id==4?float2(1.7,3.3):float2(.6,3.));
              float2 f=max(fwidth(grid),float2(.0001,.0001));
              float2 edge=.5-abs(frac(grid)-.5);
              float2 seam=(1.-smoothstep(.004-f*.5,.012+f*.5,edge))*(1.-smoothstep(.18,.68,f));
@@ -125,11 +152,14 @@ Shader "Asakusa/Rail Lit"
              float variation=1.-smoothstep(.23,.83,max(f.x,f.y));
              float2 grainUV=RailTile(2,i.uv);
              float tone=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,grainUV,RailFoot(ddx(i.uv)*RailScale),RailFoot(ddy(i.uv)*RailScale)).g;
-             color*=1.+grain*.057*variation+(tone-.37)*(id==3?.32:.125);
+             color*=1.+grain*(id==3?.061:.023)*variation+(tone-.37)*(id==3?.17:.033);
              color*=1.-mortar*(id==3?.49:.37);
-             smooth=lerp(id==3?.35:.46,.17,mortar);occlusion=1.-mortar*.23;
+             smooth=lerp(id==3?.32:.43,.17,mortar);occlusion=1.-mortar*.23;
              coat=id==6?.16:0.;
-          }else if(id==8){metal=lerp(.43,.045,saturate(sat*2.3));smooth=.39;}
+          }else if(id==8){
+             float paint=saturate(sat*2.7);
+             metal=lerp(.41,.028,paint);smooth=lerp(.375,.43,paint);coat=.09*paint;
+          }
           else if(id==5||id==16){smooth=id==16?.42:.31;occlusion=id==16?1.:.94;}
           else if(id==15){coat=.18;smooth=.44;metal=.035;}
           else if(id==17){
@@ -138,7 +168,17 @@ Shader "Asakusa/Rail Lit"
              color*=clamp(.71+.78*tone,.64,1.23);
              smooth=.19;occlusion=lerp(.63,1.,smoothstep(.001,.035,w.y));
           }
-          else if(id==18||id==21){metal=id==18?.86:.72;smooth=id==18?.64:.43;}
+          else if(id==18||id==21){
+             metal=id==18?.83:.66;smooth=id==18?.63:.38;
+             if(id==18){
+                 float band=abs(abs(w.x)-.75);
+                 float wear=1.-smoothstep(.011,.028,band);
+                 float lineWidth=max(.00004,fwidth(band));
+                 float stria=.5+.5*cos(band*6900.)*(1.-smoothstep(.00016,.00086,lineWidth));
+                 color*=.73+.24*wear+.04*stria;
+                 smooth=.45+.229*wear+.032*stria;
+             }
+          }
           else if(id==22){smooth=.24;metal=0.;}
           half deckShadow=1;
           if(i.deck.x>.0001 && i.aux.w>.5){
@@ -147,6 +187,7 @@ Shader "Asakusa/Rail Lit"
              smooth=lerp(smooth,.43,.38);
           }
           bounced=i.aux.z*lerp(float3(.86,.89,.93),float3(.987,.994,1.),saturate(i.aux.z*4))*deckShadow;
+          if(_LampRole==8) bounced+=float3(.97,.985,1.)*.035*saturate(n.y);
           emission=color*(level*level*(i.aux.w>.5?.005:.052)+smoothstep(1.08,1.5,level)*4.55);
         }
 
@@ -186,7 +227,7 @@ Shader "Asakusa/Rail Lit"
            metal=lerp(metal,.045+.08*fine,coat);
         }
      }
-     if(_Kind>3.5&&_Kind<4.5 && (i.aux.x==8||i.aux.x==18)){
+     if(_Kind>3.5&&_Kind<4.5 && (i.aux.x==18||(i.aux.x==8&&metal>.24))){
         float3 axis=SafeNormalize(cross(n,abs(n.y)>.95?float3(1,0,0):float3(0,1,0)));
         float3 anis=SafeNormalize(cross(cross(toEye,axis),axis));
         n=SafeNormalize(n-anis*.12);

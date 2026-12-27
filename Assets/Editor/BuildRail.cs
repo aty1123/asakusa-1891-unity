@@ -38,8 +38,8 @@ public static class BuildRail
         PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android,false);
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,new[]{GraphicsDeviceType.Vulkan,GraphicsDeviceType.OpenGLES3});
         EditorUserBuildSettings.buildAppBundle=false;
-        PlayerSettings.bundleVersion="1.9.0";
-        PlayerSettings.Android.bundleVersionCode=12;
+        PlayerSettings.bundleVersion="1.9.1";
+        PlayerSettings.Android.bundleVersionCode=13;
     }
     [MenuItem("Asakusa/Build Android APK")]
     public static void Android()

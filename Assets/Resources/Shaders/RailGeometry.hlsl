@@ -6,7 +6,7 @@ float4 _Tint;
 float _MaskCut;
 float _Kind;
 float _LampRole;
-float4 _BedA, _BedB, _BedC, _BedD;
+float4 _BedA, _BedB, _BedC, _BedD, _BedSeed;
 CBUFFER_END
 float4 _RailMotion;
 float4 _RailLightLevels;

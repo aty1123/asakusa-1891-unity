@@ -132,7 +132,7 @@ public sealed partial class RailDrive
     {
         var current = rail.stations[station]; var next = rail.stations[NextStop];
         Fill(12, 12, 370, 66, Panel); Fill(12, 12, 4, 66, Teal);
-        TextAt(28, 16, 222, 19, "ASAKUSA  1.9.0   /   " + (stock == null ? "1001F" : "1891F"), 13, Muted);
+        TextAt(28, 16, 222, 19, "ASAKUSA  " + Application.version + "   /   " + (stock == null ? "1001F" : "1891F"), 13, Muted);
         TextAt(28, 34, 230, 34, current.ko + "  ›  " + next.ko, 20, Ink, TextAnchor.MiddleLeft, true);
         TextAt(260, 33, 104, 35, next.code, 23, Teal, TextAnchor.MiddleRight, true);
         float progress = Mathf.InverseLerp(Marker(station), Marker(NextStop), m);

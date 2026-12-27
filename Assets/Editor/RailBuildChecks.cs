@@ -120,7 +120,7 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
         if(!signs || signs.width<4096)throw new BuildFailedException("Sign atlas import failed");
         for(int i=-6;i<=464;i++){
             var track=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Track/"+i+".rmesh");
-            if(!track||track.vertexCount<1000||track.vertexCount>64000)
+            if(!track||track.vertexCount<1000||(track.vertexCount>65535 && track.indexFormat!=IndexFormat.UInt32))
                 throw new BuildFailedException("Track import failed at "+i);
         }
         foreach(string id in new[]{"Cable190","Civil190","Feet190"}){
@@ -129,11 +129,12 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
         }
         if(!AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Rail/CommuterAtlas.png"))
             throw new BuildFailedException("Missing commuter atlas");
-        for(int i=1910;i<=1920;i++){
+        for(int i=1910;i<=1934;i++){
             var part=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Parts/"+i+".rmesh");
             if(!part||part.vertexCount<12||!part.HasVertexAttribute(VertexAttribute.TexCoord1))
-                throw new BuildFailedException("Missing 190 module "+i);
+                throw new BuildFailedException("Missing rail module "+i);
         }
+        CheckCivilSurfaces();
         InspectStock();
         InspectSoundBank("Bank", false);
         InspectSoundBank("Bank1891", true);
@@ -143,6 +144,29 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
             var clip=AssetDatabase.LoadAssetAtPath<AudioClip>(path);
             if (!clip || clip.samples==0) throw new BuildFailedException("Missing contact sound: "+path);
         }
+    }
+
+    static void CheckCivilSurfaces()
+    {
+        var data=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Resources/Rail/Civil190.bytes");
+        using var reader=new System.IO.BinaryReader(new System.IO.MemoryStream(data.bytes));
+        int beds=0,paving=0,slabs=0;
+        for(int page=-6;page<=464;page++){
+            if(reader.ReadInt32()!=page)throw new BuildFailedException("Wrong track page "+page);
+            int cells=reader.ReadInt32();
+            if(cells<20||cells>4096)throw new BuildFailedException("Invalid track count "+page);
+            for(int j=0;j<cells;j++){
+                int type=reader.ReadInt32();
+                if(type>=1910&&type<=1913)beds++;
+                else if(type==1914)paving++;
+                else if(type>=1921&&type<=1923){beds++;slabs++;}
+                else if(type<1924||type==1931||type>1934)
+                    throw new BuildFailedException("Unknown track surface "+type);
+                for(int a=0;a<12;a++)reader.ReadInt16();
+            }
+        }
+        if(beds!=9720||slabs==0||paving!=1884||reader.BaseStream.Position!=reader.BaseStream.Length)
+            throw new BuildFailedException("Route package and track surface data do not match.");
     }
 
     static void InspectSoundBank(string name, bool modern)
@@ -203,6 +227,22 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
                     continue;
                 }
                 if (id >= BodyMaps.Length) { failures.Add(renderer.name + ": invalid slot " + id); continue; }
+                if ((id==33||id==66) && filter && filter.sharedMesh){
+                    int sub=System.Array.IndexOf(materials,mat);
+                    var lens=filter.sharedMesh;
+                    if(sub>=0 && sub<lens.subMeshCount){
+                        var positions=lens.vertices;
+                        var indices=lens.GetIndices(sub);
+                        if(indices.Length==0)failures.Add("Empty 1891 lamp "+id);
+                        foreach(int ix in indices){
+                            var q=positions[ix];
+                            float depth=8.67351f-.225f*(Mathf.Abs(q.x)-1.0073f)-q.z;
+                            if(depth<.0028f||depth>.0213f){
+                                failures.Add("1891 lens outside the recessed housing "+id);break;
+                            }
+                        }
+                    }
+                }
                 if (!slots.Add(id)) continue;
                 var map = mat.GetTexture("_BaseMap");
                 if (BodyMaps[id] < 0) continue;

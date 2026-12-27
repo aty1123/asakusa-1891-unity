@@ -5,7 +5,7 @@ using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-[ScriptedImporter(6, "rmesh")]
+[ScriptedImporter(7, "rmesh")]
 public sealed class RailMeshImporter : ScriptedImporter
 {
     public override void OnImportAsset(AssetImportContext ctx)
@@ -75,7 +75,7 @@ public sealed class RailMeshImporter : ScriptedImporter
     // Their survey frame is already rotated into the Unity coordinate system.
     static void ImportCorridor(AssetImportContext ctx, BinaryReader reader, int faces,bool deck)
     {
-        if (faces < 1 || faces > 16000) throw new InvalidDataException("Invalid corridor count in "+ctx.assetPath);
+        if (faces < 1 || faces > 262144) throw new InvalidDataException("Invalid corridor count in "+ctx.assetPath);
         int n = faces * 4;
         Vector3[] p = new Vector3[n], normals = new Vector3[n];
         var colors = new Color[n];
@@ -93,6 +93,20 @@ public sealed class RailMeshImporter : ScriptedImporter
         if(mat.Length!=faces || exposure.Length!=faces)throw new EndOfStreamException(ctx.assetPath);
         for(int k=0;k<n;k+=4){
             float u=reader.ReadUInt16()/1024f,v=reader.ReadUInt16()/1024f;
+            // Old route generators stored reversed spans as signed Q10.
+            // The second, separately encoded lightmap UV below remains unsigned.
+            if(mat[k/4]<32){
+                if(u>32f)u-=64f;
+                if(v>32f)v-=64f;
+                float width=Vector3.Distance(p[k],p[k+1]);
+                float height=Vector3.Distance(p[k],p[k+3]);
+                byte id=mat[k/4];
+                if(id==3 || id==6){
+                    // Physical tile spacing including short bevels, independent of face orientation.
+                    u=u<0?-width:width;
+                    v=v<0?-height:height;
+                }
+            }
             tex[k]=Vector2.zero;tex[k+1]=new Vector2(u,0);tex[k+2]=new Vector2(u,v);tex[k+3]=new Vector2(0,v);
         }
         for(int i=0;i<faces;i++){
@@ -100,7 +114,13 @@ public sealed class RailMeshImporter : ScriptedImporter
             var normal=Vector3.Cross(p[k+2]-p[k],p[k+3]-p[k+1]);
             float length=normal.magnitude;
             normal=length>1e-9f?normal/length:Vector3.up;
-            var a=new Vector4(mat[i],exposure[i]*.01f,reader.ReadByte()*.0025f,1f);
+            int finish=mat[i];
+            // Keep the geometry tag for cap detection. Only the finish changes.
+            if(finish==6 && Mathf.Abs(p[k+3].y-p[k].y)>5.4f && Vector3.Distance(p[k],p[k+1])<.5f)
+                finish=28;
+            else if(finish==6 && Mathf.Abs(p[k+3].y-p[k].y)<.45f && Vector3.Distance(p[k],p[k+1])<.62f)
+                finish=15;
+            var a=new Vector4(finish,exposure[i]*.01f,reader.ReadByte()*.0025f,1f);
             for(int j=0;j<4;j++){aux.Add(a);normals[k+j]=normal;}
             indices[id]=k;indices[id+1]=k+1;indices[id+2]=k+2;
             indices[id+3]=k;indices[id+4]=k+2;indices[id+5]=k+3;
@@ -111,11 +131,11 @@ public sealed class RailMeshImporter : ScriptedImporter
             for(int k=0;k<n;k++) deckUV[k]=new Vector2(reader.ReadUInt16()/65536f,reader.ReadUInt16()/65536f);
         }
         if(reader.BaseStream.ReadByte()!=-1)throw new InvalidDataException("Unexpected corridor data");
-        var mesh = new Mesh {name=Path.GetFileNameWithoutExtension(ctx.assetPath),indexFormat=IndexFormat.UInt16};
+        var mesh = new Mesh {name=Path.GetFileNameWithoutExtension(ctx.assetPath),indexFormat=n>65535?IndexFormat.UInt32:IndexFormat.UInt16};
         mesh.vertices=p;mesh.normals=normals;mesh.colors=colors;mesh.uv=tex;
         mesh.SetUVs(1,aux);if(deck)mesh.uv3=deckUV;
-        // Keep the continuous ballast underlay. The 190 rail profile, fasteners
-        // and sleepers replace precisely the 10+90 legacy quads in each module.
+        // The selected 191 bed now owns its entire visible surface, including the
+        // ballast base. No old gravel layer underneath the concrete covers.
         var detailed=new bool[faces];
         if(deck){
             for(int i=0;i<faces;i++){
@@ -123,7 +143,7 @@ public sealed class RailMeshImporter : ScriptedImporter
                 if(i<10 || i+90>=faces || mat[i-2]!=0 || mat[i-7]!=0 ||
                    mat[i+1]!=2 || mat[i+76]!=2 || mat[i+90]!=8)
                     throw new InvalidDataException("Unexpected rail module "+ctx.assetPath);
-                for(int j=i-10;j<=i+90;j++)detailed[j]=j!=i;
+                for(int j=i-10;j<=i+90;j++)detailed[j]=true;
             }
         }
         var active=new List<int>(faces*6);

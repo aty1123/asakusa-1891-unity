@@ -8,11 +8,14 @@ public sealed partial class RailDrive
     readonly BedCell[][] corridor=new BedCell[471][];
     struct WireBay {public int id;public Vector3 a,b;}
     readonly WireBay[][] conduit=new WireBay[471][];
-    readonly Mesh[] beds=new Mesh[5];
+    readonly Mesh[] beds=new Mesh[25];
     Material roadSurface,tactileSurface;
     MaterialPropertyBlock civilBlock;
     void ReadCivilLayout(){
-        for(int i=0;i<5;i++)beds[i]=RailAssets.Get<Mesh>("Parts/"+(1910+i));
+        for(int i=0;i<beds.Length;i++){
+            if((i>=5 && i<=10)||i==21)continue;
+            beds[i]=RailAssets.Get<Mesh>("Parts/"+(1910+i));
+        }
         roadSurface=new Material(rail.materials["world"]);
         tactileSurface=new Material(roadSurface);
         roadSurface.SetFloat("_LampRole",8);
@@ -32,9 +35,27 @@ public sealed partial class RailDrive
             var row=corridor[i]=new BedCell[stream.ReadInt32()];
             for(int j=0;j<row.Length;j++){
                 int kind=stream.ReadInt32()-1910;
-                if((uint)kind>4)throw new InvalidDataException("Civil module "+kind);
+                if((uint)kind>=(uint)beds.Length||!beds[kind])throw new InvalidDataException("Civil module "+kind);
                 row[j]=new BedCell{kind=kind,a=V(),b=V(),c=V(),d=V()};
             }
+        }
+        if(stream.BaseStream.Position!=stream.BaseStream.Length || cable.BaseStream.Position!=cable.BaseStream.Length)
+            throw new InvalidDataException("Trailing route data");
+    }
+    static string BedName(int i){
+        switch(i+1910){
+            case 1914:return "Raised tactile strip";
+            case 1921:return "Segmented centre covers";
+            case 1922:return "Concrete deck and side troughs";
+            case 1923:return "Exposed concrete sleepers";
+            case 1924:return "Rail web bonds";
+            case 1925:case 1929:return "Turnout drive and conduits";
+            case 1926:return "Track detector";
+            case 1927:return "Access grate and junction boxes";
+            case 1928:case 1932:case 1933:return "Low track notice";
+            case 1930:return "Crossing rails";
+            case 1934:return "Crossing infill";
+            default:return "Rail, concrete sleepers and ballast";
         }
     }
     void DressTrack(Transform parent,int page){
@@ -46,7 +67,7 @@ public sealed partial class RailDrive
         }
         foreach(var s in corridor[page+6]){
             bool dots=s.kind==4;
-            var item=new GameObject(dots?"Raised tactile strip":"Rail, PC sleepers and ballast");
+            var item=new GameObject(BedName(s.kind));
             var tr=item.transform;tr.SetParent(parent,false);
             Vector3 mid=(s.a+s.b+s.c+s.d)*.25f;
             Quaternion rot=Quaternion.LookRotation(s.b+s.c-s.a-s.d,Vector3.up);
@@ -60,6 +81,8 @@ public sealed partial class RailDrive
             civilBlock.SetVector("_BedB",inv*(s.b-mid)-new Vector3(-w,0,2));
             civilBlock.SetVector("_BedC",inv*(s.c-mid)-new Vector3( w,0,2));
             civilBlock.SetVector("_BedD",inv*(s.d-mid)-new Vector3( w,0,-2));
+            // Stable, local scan coordinates even after an origin rebase.
+            civilBlock.SetVector("_BedSeed",new Vector4((page+6)*.671f,mid.x*.47f,mid.z*.371f,0));
             r.SetPropertyBlock(civilBlock);
             r.localBounds=new Bounds(Vector3.up*.12f,new Vector3(2*w+.55f,.85f,dots?6.8f:4.7f));
         }

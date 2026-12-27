@@ -103,7 +103,7 @@ public sealed partial class RailDrive
         if(shot!="")TextAt(18,y-45,600,36,shot,16,Ink);
     }
     int inspectView;
-    static readonly string[] inspectionTitles={"","전조등 · 측면","전면 · 승강장","레일 · 침목 · 자갈","기둥 · 바닥","점자 · 스크린도어","운전실 · 계기"};
+    static readonly string[] inspectionTitles={"","전조등 · 측면","전면 · 승강장","레일 · 체결구","기둥 · 바닥","점자 · 스크린도어","운전실 · 계기","분기기 · 배선","교차 레일","침목 · 배수로","콘크리트 판 · 연결선"};
     void MenuCamera()
     {
         float s=Time.unscaledTime;
@@ -112,6 +112,20 @@ public sealed partial class RailDrive
             Vector3 from,to;float fov=42;
             float z=stock==null?.04f:-.338f;
             float y=stock==null?3.242f:3.08f;
+            if(inspectView>=7){
+                // No substitute models or preview materials. These pages are live in the A20 streaming window.
+                float along=inspectView==7?8f:inspectView==8?30f:inspectView==9?140f:252f;
+                var facing=rail.SouthFacing(along);
+                Vector3 focus=rail.SouthPoint(along);
+                switch(inspectView){
+                    case 7:from=new Vector3(.22f,.87f,-1.58f);to=new Vector3(.98f,-.077f,0);fov=48;break;
+                    case 8:from=new Vector3(1.12f,2.38f,-6.3f);to=new Vector3(1.9f,.03f,.1f);fov=39;break;
+                    case 9:from=new Vector3(-.36f,.98f,-1.56f);to=new Vector3(-.54f,-.1f,.24f);fov=56;break;
+                    default:from=new Vector3(.1f,.95f,-1.31f);to=new Vector3(.05f,-.13f,.05f);fov=60;break;
+                }
+                eye.transform.SetPositionAndRotation(focus+facing*from,facing*Quaternion.LookRotation(to-from));
+                eye.fieldOfView=fov;return;
+            }
             switch(inspectView){
                 case 1:from=new Vector3(-1.58f,y+.084f,z+.46f);to=new Vector3(-1.06f,y,z);fov=35;break;
                 case 2:from=new Vector3(.31f,2.32f,5.1f);to=new Vector3(0,2.09f,-.5f);fov=45;break;

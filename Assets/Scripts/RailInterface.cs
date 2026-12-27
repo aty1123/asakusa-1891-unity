@@ -15,8 +15,8 @@ public sealed partial class RailDrive
             Fill(12,12,415,48,Panel);
             TextAt(26,12,395,48,"A20   /   "+Application.version+"   /   "+inspectionTitles[inspectView],18,Ink);
             if(Key(w-144,12,132,49,"메뉴 복귀",Teal,true)){inspectView=0;shot="";return;}
-            if(Key(14,h-67,114,52,"이전",Muted))inspectView=inspectView==1?6:inspectView-1;
-            if(Key(137,h-67,114,52,"다음",Teal,true))inspectView=inspectView%6+1;
+            if(Key(14,h-67,114,52,"이전",Muted))inspectView=inspectView==1?inspectionTitles.Length-1:inspectView-1;
+            if(Key(137,h-67,114,52,"다음",Teal,true))inspectView=inspectView%(inspectionTitles.Length-1)+1;
             if(Key(w-325,h-67,165,52,"전조등  "+(carLights.Beam==0?"꺼짐":carLights.Beam==1?"감광":"상향"),Amber))carLights.NextBeam();
             if(Key(w-151,h-67,138,52,"PNG 촬영",Teal,true))StartCoroutine(Capture());
             if(shot!="")TextAt(14,h-111,610,40,shot,16,Ink);
@@ -43,7 +43,7 @@ public sealed partial class RailDrive
         if(Key(x,y+442,367,58,"운행 시작                            ›",Vermilion,true))BeginRun(dutyOption);
         Fill(w-298,h-83,269,58,Panel);
         TextAt(w-282,h-82,240,27,stock==null?"KEIKYU   1001F   /   GTO":"KEIKYU   1891F   /   RailSim",17,Ink,TextAnchor.MiddleLeft,true);
-        TextAt(w-282,h-58,240,28,"URP    ULTRA     ·     1.9.0",13,Muted);
+        TextAt(w-282,h-58,240,28,"URP    ULTRA     ·     "+Application.version,13,Muted);
     }
     void Utility(float w,float h)
     {
