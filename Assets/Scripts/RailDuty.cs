@@ -74,7 +74,7 @@ public sealed partial class RailDrive
         }
         float dist=DirectedGap(Marker(target));
         if(dist< -4){notch=-6;SetAuto(false);feedback="자동 운전 정차 범위 이탈 · 수동 복귀";return;}
-        if(v<.023f&&dist<.80f){
+        if(v<.023f&&dist<.72f){
             v=traction=regen=0;notch=-5;air=1.11f;Door();return;
         }
         if(redSignal && gapToSignal>=0)dist=Mathf.Min(dist,Mathf.Max(0,gapToSignal-3.5f));

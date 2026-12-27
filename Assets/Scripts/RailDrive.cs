@@ -9,7 +9,7 @@ public sealed partial class RailDrive : MonoBehaviour
     RailAssets rail; RailAudio audioRig; Camera eye; Light[] lamps;
     RailSimStock stock;
     RailLighting carLights;
-    Transform train; Transform[] cars=new Transform[8], opposite=new Transform[8], people=new Transform[24];
+    Transform train; Transform[] cars=new Transform[8], opposite=new Transform[8], people=new Transform[26];
     Dictionary<int,GameObject> track=new Dictionary<int,GameObject>();
     float m,v,traction,regen,air=1.11f,elapsed,doorTime,leaf=1f,stationEye;
     int notch=-5,station=19,target=18,view,crowdStation=-1,block=int.MinValue;
@@ -24,6 +24,7 @@ public sealed partial class RailDrive : MonoBehaviour
         Application.runInBackground=false;QualitySettings.antiAliasing=4;
         QualitySettings.globalTextureMipmapLimit=0;
         QualitySettings.anisotropicFiltering=AnisotropicFiltering.ForceEnable;
+        Shader.SetGlobalVector("_RailMotion",Vector4.zero);
         bool is1891=PlayerPrefs.GetInt("RailSim1891",0)==1;
         rail=new RailAssets();audioRig=gameObject.AddComponent<RailAudio>();audioRig.Init(is1891);
         audioRig.tractionEnabled=PlayerPrefs.GetInt("RailSound0",1)!=0;
@@ -44,6 +45,8 @@ public sealed partial class RailDrive : MonoBehaviour
         }
         var fleet=rail.Nodes("Opposing");for(int i=0;i<8;i++)opposite[i]=rail.Instantiate(fleet[i==0?1:i==7?2:0],transform);
         var humans=rail.Nodes("People");for(int i=0;i<people.Length;i++)people[i]=rail.Instantiate(humans[i%humans.Length],transform);
+        ReadCivilLayout();
+        ReadWalkingRoutes();
         PlanTraffic();
         for(int side=-1;side<=1;side+=2){
             var lamp=NewLight("Passing train projector",LightType.Spot,185,new Color(.99f,.92f,.79f));
@@ -64,14 +67,14 @@ public sealed partial class RailDrive : MonoBehaviour
         eye.nearClipPlane=.065f;eye.farClipPlane=290;eye.allowHDR=true;eye.allowMSAA=true;
         eye.clearFlags=CameraClearFlags.SolidColor;eye.backgroundColor=new Color(.024f,.034f,.041f);
         eye.GetUniversalAdditionalCameraData().renderPostProcessing=PlayerPrefs.GetInt("RailPost160",1)!=0;
-        RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.36f,.39f,.40f);
-        RenderSettings.ambientEquatorColor=new Color(.22f,.23f,.22f);RenderSettings.ambientGroundColor=new Color(.12f,.13f,.14f);
-        RenderSettings.fog=true;RenderSettings.fogColor=new Color(.095f,.13f,.14f);RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fogDensity=.004f;
+        RenderSettings.ambientMode=AmbientMode.Trilight;RenderSettings.ambientSkyColor=new Color(.095f,.105f,.12f);
+        RenderSettings.ambientEquatorColor=new Color(.055f,.061f,.07f);RenderSettings.ambientGroundColor=new Color(.027f,.03f,.035f);
+        RenderSettings.fog=true;RenderSettings.fogColor=new Color(.013f,.018f,.024f);RenderSettings.fogMode=FogMode.Exponential;RenderSettings.fogDensity=.0065f;
         var volume=new GameObject("Film response").AddComponent<Volume>();volume.isGlobal=true;
         volume.sharedProfile=Resources.Load<VolumeProfile>("Optics/DrivingProfile");
-        sun=NewLight("Diffuse fill",LightType.Directional,.55f,new Color(1f,.96f,.9f));sun.transform.rotation=Quaternion.Euler(58,130,0);
+        sun=NewLight("Diffuse fill",LightType.Directional,.07f,new Color(.99f,1f,1f));sun.transform.rotation=Quaternion.Euler(58,130,0);
         sun.shadows=LightShadows.Soft;RenderSettings.sun=sun;
-        lamps=new Light[5];for(int i=0;i<lamps.Length;i++){lamps[i]=NewLight("Platform luminaire",LightType.Point,4.6f,new Color(.98f,.97f,.88f));lamps[i].range=14;}
+        lamps=new Light[5];for(int i=0;i<lamps.Length;i++){lamps[i]=NewLight("Platform luminaire",LightType.Point,4.6f,Color.white);lamps[i].range=14;}
         carLights=gameObject.AddComponent<RailLighting>();
         carLights.Install(cars,stock!=null,rail);MountOptics(volume);
     }
@@ -152,14 +155,23 @@ public sealed partial class RailDrive : MonoBehaviour
     bool Left(int i)=>rail.stations[i].side=="left";
     void Door(){
         if(completed||settings)return;
-        if(doors==Doors.Open){doors=Doors.Closing;doorTime=0;audioRig.Door(false);feedback="";return;}
+        if(doors==Doors.Open){
+            if(HasCrossing()&&!FreeDoors){feedback="승하차 중 · 통과 후 닫힘";closeAfterCrossing=true;return;}
+            closeAfterCrossing=false;doors=Doors.Closing;doorTime=0;audioRig.Door(false);feedback="";return;}
         if(doors!=Doors.Locked)return;
         if(FreeDoors&&(v>.025f||notch>0||Mathf.Abs(m-Marker(target))>4)){
             doors=Doors.Opening;doorTime=0;audioRig.Door(true);feedback="자유 운전 · 출입문 연동 해제";return;
         }
         if(v>.025f||notch>0)return;
         if(protection && target!=station && Remaining < -4){recovered=true;m=Marker(target);v=traction=regen=0;notch=-5;feedback="정차 위치 복귀";return;}
-        if(Mathf.Abs(m-Marker(target))>4){feedback="정지 표지 ±4 m 이내에서 개문";return;}
+        if(Mathf.Abs(m-Marker(target))>4){feedback=platformDoors?"스크린도어 정렬 범위 ±0.75 m":"정지 표지 ±4 m 이내에서 개문";return;}
+        if(platformDoors&&!FreeDoors&&Mathf.Abs(m-Marker(target))>Berth){
+            if(protection && (autoDrive || DirectedGap(Marker(target))<0)){
+                recovered=true;m=Marker(target);v=traction=regen=0;notch=-5;
+                feedback="정위치 복귀 · 다시 개문하세요";
+            }else feedback="스크린도어 정렬 범위 ±0.75 m";
+            return;
+        }
         if(station!=target)RecordArrival(m-Marker(target));lastSafeStation=station=target;doors=Doors.Opening;doorTime=0;audioRig.Door(true);
         feedback=lastStopText;
     }
@@ -172,11 +184,12 @@ public sealed partial class RailDrive : MonoBehaviour
         }
         int k=Mathf.FloorToInt(RailAssets.FileM(m)/40);
         if(k!=block){
-            block=k;var gone=new List<int>();foreach(var e in track)if(Mathf.Abs(e.Key-k)>5)gone.Add(e.Key);
+            block=k;var gone=new List<int>();foreach(var e in track)if(e.Key<k-9||e.Key>k+12)gone.Add(e.Key);
             foreach(int n in gone){Destroy(track[n]);track.Remove(n);}
-            for(int n=Mathf.Max(-6,k-5);n<=Mathf.Min(464,k+5);n++){
+            for(int n=Mathf.Max(-6,k-9);n<=Mathf.Min(464,k+12);n++){
                 if(track.ContainsKey(n))continue;var part=RailAssets.Get<Mesh>("Track/"+n);if(!part)continue;
                 var g=new GameObject("Track "+n);g.transform.SetParent(transform,false);g.transform.position=rail.TrackPosition(n);
+                DressTrack(g.transform,n);
                 AddTrackDetails(g.transform,n);
                 g.AddComponent<MeshFilter>().sharedMesh=part;g.AddComponent<MeshRenderer>().sharedMaterial=rail.materials["world"];track.Add(n,g);
             }
@@ -196,11 +209,14 @@ public sealed partial class RailDrive : MonoBehaviour
         rail.named["brake_pressure"].GetChild(0).localRotation=Quaternion.Euler(0,0,-140-260*air/1.28f*510f/700f);
         rail.named["line_pressure"].GetChild(0).localRotation=Quaternion.Euler(0,0,-140-260*(495+Mathf.Min(35,v*.58f))/700);
         rail.named["lock_lamp"].gameObject.SetActive(leaf<.01f);
-        int near=Nearest();float marker=Marker(near);float side=Left(near)?-1:1;
+        int near=Nearest();
+        float stationFill=1f-Mathf.SmoothStep(0f,1f,DistanceFromPlatform(m-9)/26f);
+        Shader.SetGlobalFloat("_PlatformFill",stationFill*PlatformGain(near));
+        float marker=Marker(near);float side=Left(near)?-1:1;
         for(int i=0;i<lamps.Length;i++){
             float raw=Mathf.Floor((view==1?m-cabinAlong:view==3?stationEye:m)/13)*13+(i-2)*13;bool at=raw>marker-154&&raw<marker+9;
-            lamps[i].transform.position=rail.SouthPoint(raw)+rail.SouthFacing(raw)*new Vector3(at?2.02f*side:-1.83f,at?4.30f:3.52f,0);lamps[i].intensity=at?5.1f:.72f;
-            lamps[i].color=at?new Color(.99f,.966f,.886f):new Color(.79f,.865f,.93f);
+            lamps[i].transform.position=rail.SouthPoint(raw)+rail.SouthFacing(raw)*new Vector3(at?2.02f*side:-1.83f,at?4.30f:3.52f,0);lamps[i].intensity=at?3.65f*PlatformGain(near):.032f;
+            lamps[i].color=at?PlatformTint(near):new Color(.79f,.865f,.93f);
         }
         if(crowdStation!=near){crowdStation=near;carLights.SetStation(rail,marker);Resources.UnloadUnusedAssets();
         }

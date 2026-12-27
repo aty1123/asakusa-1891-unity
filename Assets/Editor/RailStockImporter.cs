@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 // The stock file stores the converted local transforms, UVs and front-face order in Unity space.
-[ScriptedImporter(1, "railstock")]
+[ScriptedImporter(2, "railstock")]
 public sealed class RailStockImporter : ScriptedImporter
 {
     internal const int SlotCount = 67;
@@ -108,6 +108,8 @@ public sealed class RailStockImporter : ScriptedImporter
         mesh.SetVertices(positions);
         mesh.SetNormals(normals);
         mesh.SetUVs(0, uv);
+        // This stock moves by transforms. Never alias texture UVs as door motion.
+        mesh.SetUVs(1, new List<Vector4>(new Vector4[positions.Count]));
         mesh.subMeshCount = triangles.Length;
         for (int i = 0; i < triangles.Length; i++) mesh.SetTriangles(triangles[i], i, false);
         mesh.RecalculateBounds();

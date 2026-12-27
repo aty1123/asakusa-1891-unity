@@ -4,10 +4,25 @@ public sealed partial class RailDrive
 {
     readonly Transform[] paddles=new Transform[5];
     readonly Transform[] infill=new Transform[23];
+    Mesh gateWindowMesh;
+    void GateLite(Transform parent){
+        if(!gateWindowMesh){
+            gateWindowMesh=new Mesh {name="Platform door safety glass"};
+            gateWindowMesh.vertices=new[]{new Vector3(0,.42f,-.53f),new Vector3(0,.88f,-.53f),new Vector3(0,.88f,.53f),new Vector3(0,.42f,.53f)};
+            gateWindowMesh.triangles=new[]{0,1,2,0,2,3};
+            gateWindowMesh.RecalculateNormals();gateWindowMesh.RecalculateBounds();
+        }
+        var go=new GameObject("Laminated pane");
+        go.transform.SetParent(parent,false);
+        go.AddComponent<MeshFilter>().sharedMesh=gateWindowMesh;
+        var r=go.AddComponent<MeshRenderer>();
+        r.sharedMaterial=rail.materials["glass"];
+        r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+    }
     readonly Transform[] gates=new Transform[48];
     readonly Transform[] barriers=new Transform[24];
     MaterialPropertyBlock strideBlock;
-    readonly Renderer[] commuters=new Renderer[24];
+    readonly Renderer[] commuters=new Renderer[26];
     int gateSite=-1,deskTouch=-1,initialNotch;
     bool platformDoors=true;
     float handleStart,cabinAlong=3.55f,walkAcross,platformAcross=2.78f,footPhase;
@@ -16,7 +31,7 @@ public sealed partial class RailDrive
     {
         var part=new GameObject("Detail "+id);part.transform.SetParent(parent,false);
         part.AddComponent<MeshFilter>().sharedMesh=RailAssets.Get<Mesh>("Parts/"+id);
-        part.AddComponent<MeshRenderer>().sharedMaterial=rail.materials[id>=1620?"prop"+id:"world"];
+        part.AddComponent<MeshRenderer>().sharedMaterial=rail.materials[id>=1620&&id<=1623?"prop"+id:"world"];
         return part.transform;
     }
     readonly Mesh[] decalMeshes=new Mesh[64];
@@ -44,6 +59,7 @@ public sealed partial class RailDrive
     void InitDetails()
     {
         strideBlock=new MaterialPropertyBlock();
+        InitIndicators();
         for(int i=0;i<people.Length;i++)commuters[i]=people[i].GetComponent<Renderer>();
         for(int i=0;i<cars.Length;i++){
             if(stock!=null){
@@ -72,17 +88,19 @@ public sealed partial class RailDrive
         for(int j=0;j<24;j++){
             if(j<23) infill[j]=Detail(1616,transform);
             var frame=barriers[j]=Detail(1612,transform);
-            Decal(frame,20+j,new Vector3(.117f,.505f,1.46f),.55f,-90);
-            Decal(frame,20+j,new Vector3(-.117f,.505f,1.46f),.55f,90);
+            Decal(frame,20+j,new Vector3(.117f,.505f,2f),.54f,-90);
+            Decal(frame,20+j,new Vector3(-.117f,.505f,2f),.54f,90);
             gates[j*2]=Detail(1613,frame);gates[j*2+1]=Detail(1613,frame);
+            berthLights[j]=Prop("Stop alignment and gate",frame,new Vector3(0,1.16f,1.86f),new Vector3(.196f,.041f,.24f),signalDark,PrimitiveType.Cube).GetComponent<Renderer>();
+            GateLite(gates[j*2]);GateLite(gates[j*2+1]);
         }
     }
     float DoorAt(int car,int j)
     {
-        if(stock!=null)return 9+(j-1)*5.85f;
-        if(car==0)return 3.86f+j*5.86f;
-        if(car==cars.Length-1)return 18-3.86f-(2-j)*5.86f;
-        return 2.52f+6.48f*j;
+        if(stock!=null)return 9+(j-1)*5.30f;
+        if(car==0)return j==0?3.84f:j==1?9.60f:15.51f;
+        if(car==cars.Length-1)return j==0?2.49f:j==1?8.40f:14.16f;
+        return 2.50f+6.50f*j;
     }
     void AddTrackDetails(Transform parent,int chunk)
     {
@@ -100,6 +118,9 @@ public sealed partial class RailDrive
             }
             if(platform){
                 int tick=Mathf.FloorToInt((edge+3)/5);
+                Place(1919,side*1.97f,4.38f,0);
+                if(tick==0||tick==29)Place(1920,side*2.42f,1.102f,0);
+                if(tick%4==1)Place(1918,side*1.91f,4.11f,side*90f);
                 if(tick==5||tick==15||tick==25){
                     var cameraMount=Place(1621,side*2.41f,4.196f,side*84f);
                     cameraMount.localRotation*=Quaternion.Euler(9,0,0);
@@ -135,50 +156,24 @@ public sealed partial class RailDrive
             }
             for(int i=0;i<infill.Length;i++){
                 var a=barriers[i];var b=barriers[i+1];
-                Vector3 start=a.position-a.forward*1.9f;
-                Vector3 end=b.position+b.forward*1.9f;
+                Vector3 start=a.position-a.forward*2.4f;
+                Vector3 end=b.position+b.forward*2.4f;
                 infill[i].SetPositionAndRotation((start+end)*.5f,Quaternion.LookRotation(start-end,Vector3.up));
                 infill[i].localScale=new Vector3(1,1,Vector3.Distance(start,end)+.006f);
             }
         }
-        bool aligned=station==near&&v<.04f&&Mathf.Abs(m-Marker(near))<4.01f;
+        bool aligned=v<.025f&&Mathf.Abs(m-Marker(near))<=Berth;
+        UpdateIndicators(aligned,near);
         for(int i=0;i<barriers.Length;i++){
             bool visible=platformDoors&&Mathf.Abs(m-Marker(near)+72)<260;
             if(barriers[i].gameObject.activeSelf!=visible)barriers[i].gameObject.SetActive(visible);
             if(i<infill.Length&&infill[i].gameObject.activeSelf!=visible)infill[i].gameObject.SetActive(visible);
             if(!visible)continue;
-            float dz=.507f+(aligned&&i<cars.Length*3?leaf*.864f:0);
-            gates[i*2].localPosition=new Vector3(0,0,dz);gates[i*2+1].localPosition=new Vector3(0,0,-dz);
-        }
-    }
-    void UpdateCrowd(int near)
-    {
-        float marker=Marker(near),side=Left(near)?-1:1;
-        bool stopped=near==station&&Mathf.Abs(m-marker)<4.01f&&v<.03f;
-        bool service=stopped&&(doors==Doors.Open||doors==Doors.Closing);
-        for(int i=0;i<people.Length;i++){
-            int car=(i/3)%cars.Length;
-            int bay=i%3;
-            float portal=DoorAt(car,bay);
-            float q=marker-18*car-portal;
-            bool boarding=((near+i)&1)==0;
-            float t=service?(doors==Doors.Closing?1:Mathf.SmoothStep(0,1,Mathf.Clamp01((openAge-.25f-(i%4)*.46f-(boarding?2.7f:0))/2.35f))):0;
-            bool onboard=i<cars.Length*3&&crowd!=0;
-            bool visible=crowd!=0&&i<(crowd==1?15:24);
-            float trainMix=onboard?(service?(boarding?t:1-t):station==near&&doors==Doors.Locked&&motionSign*(m-marker)>=0?(boarding?1:0):(!boarding?1:0)):0;
-            visible&=Mathf.Abs(m-marker+72)<228||trainMix>.99f;
-            Transform person=people[i];if(person.gameObject.activeSelf!=visible)person.gameObject.SetActive(visible);
-            if(!visible)continue;
-            if(!onboard)q-=72;
-            var rot=rail.SouthFacing(q);
-            float offset=(.42f+.15f*(i%3))*Mathf.Sign((i%2)-.5f);
-            Vector3 outside=rail.SouthPoint(q)+rot*new Vector3(side*(2.65f+.35f*Mathf.Sin(i*2.45f)),1.105f,offset*(1-t));
-            Vector3 inside=cars[car].TransformPoint(side*(stock!=null?.24f:.49f),stock!=null?1.07f:1.18f,-portal+offset*trainMix);
-            var orientation=rot*Quaternion.Euler(0,side*(boarding?-90:90)+(i%5-2)*6,0);
-            Vector3 place=Vector3.Lerp(outside,inside,trainMix);
-            float stepping=t>.01f&&t<.99f?Mathf.Sin(elapsed*11+i):0;
-            person.SetPositionAndRotation(place+Vector3.up*(.012f*Mathf.Abs(stepping)),orientation);
-            strideBlock.SetFloat("_Stride",stepping);commuters[i].SetPropertyBlock(strideBlock);
+            bool served=i<cars.Length*3;
+            var lamp=served&&aligned?(doors==Doors.Closing?signalRed:signalGreen):signalDark;
+            if(berthLights[i].sharedMaterial!=lamp)berthLights[i].sharedMaterial=lamp;
+            float dz=.80f+(aligned&&served&&station==near?leaf*1.60f:0);
+            gates[i*2].localPosition=new Vector3(.033f,0,dz);gates[i*2+1].localPosition=new Vector3(-.033f,0,-dz);
         }
     }
     bool ProjectHit(Vector3 world,Vector2 pos,float radius)
@@ -223,7 +218,7 @@ public sealed partial class RailDrive
     }
     void Transfer()
     {
-        if(doors!=Doors.Open||v>.01f||Mathf.Abs(m-Marker(station))>4 || view==3&&platformStation!=station){
+        if(doors!=Doors.Open||v>.01f||Mathf.Abs(m-Marker(station))>(platformDoors?Berth:4) || view==3&&platformStation!=station){
             feedback="승강장에 정차하고 출입문을 열어 주세요.";return;}
         float location=view==1?cabinAlong:m-stationEye;
         int car=Mathf.Clamp(Mathf.FloorToInt(location/18),0,cars.Length-1);

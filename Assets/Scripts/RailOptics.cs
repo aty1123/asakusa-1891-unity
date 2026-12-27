@@ -30,7 +30,7 @@ public sealed partial class RailDrive
         localProbe.clearFlags=ReflectionProbeClearFlags.SolidColor;
         localProbe.backgroundColor=eye.backgroundColor;localProbe.size=new Vector3(44,18,44);
         localProbe.boxProjection=true;localProbe.importance=30;localProbe.blendDistance=7;
-        localProbe.intensity=.83f;localProbe.hdr=true;localProbe.resolution=256;
+        localProbe.intensity=.72f;localProbe.hdr=true;localProbe.resolution=256;
         localProbe.nearClipPlane=.18f;localProbe.farClipPlane=65;
         localProbe.cullingMask=~((1<<28)|(1<<29));
         foreach(var t in train.GetComponentsInChildren<Transform>(true))t.gameObject.layer=28;
@@ -51,9 +51,9 @@ public sealed partial class RailDrive
         if(!eye||!carLights||!localProbe)return;
         float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
         float edge=DistanceFromPlatform(view==3?stationEye:view==4?freeAlong:m-3);
-        float tunnel=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/32f));
-        float want=adaptation?Mathf.Lerp(-.08f,.91f,tunnel)+(view==0?.24f:0):0;
-        adapEV=Mathf.Lerp(adapEV,want,1-Mathf.Exp(-dt*(want>adapEV?1.6f:3.8f)));
+        float tunnel=Mathf.SmoothStep(0,1,Mathf.Clamp01(edge/8f));
+        float want=adaptation?Mathf.Lerp(-.43f,1.06f,tunnel)+(view==0?.075f:0):0;
+        adapEV=Mathf.Lerp(adapEV,want,1-Mathf.Exp(-dt*(want>adapEV?.97f:2.75f)));
         if(gradeEffect!=null)gradeEffect.postExposure.Override(userEV+adapEV);
         Shader.SetGlobalFloat("_RailPom",parallax?1:0);
         if(airMaterial){
@@ -73,9 +73,9 @@ public sealed partial class RailDrive
         if(settings||capture>=0&&!localProbe.IsFinishedRendering(capture))return;
         probeTime-=dt;
         var site=eye.transform.position;
-        if(capture<0||probeTime<0||(site-lastProbe).sqrMagnitude>25){
+        if(capture<0||probeTime<0||(site-lastProbe).sqrMagnitude>14.44f){
             localProbe.transform.position=site;
-            capture=localProbe.RenderProbe();lastProbe=site;probeTime=.87f;
+            capture=localProbe.RenderProbe();lastProbe=site;probeTime=.58f;
         }
     }
     void ReleaseOptics()

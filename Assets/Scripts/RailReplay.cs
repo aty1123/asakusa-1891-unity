@@ -41,6 +41,7 @@ public sealed partial class RailDrive
     void Review(bool replay)
     {
         if(replay&&Span<.25f){panelNotice="기록이 부족해요. 잠시 운행한 뒤 재생하세요.";return;}
+        SnapshotWalkers();
         settings=false;replaying=replay;photoMode=!replay;playing=replay;
         priorView=view;priorAngles=angles;priorFov=lens;priorCarPos=cabinAlong;priorPlatform=stationEye;
         priorX=lateral;priorHeight=height;priorAcross=walkAcross;priorFree=freeAlong;priorOrbit=orbitDistance;priorPivot=orbitPivot;priorEdge=platformAcross;priorEV=userEV;live=Take();
@@ -50,7 +51,7 @@ public sealed partial class RailDrive
     }
     void FinishReview()
     {
-        Apply(live,live,0);replaying=photoMode=playing=false;
+        Apply(live,live,0);RestoreWalkers();replaying=photoMode=playing=false;
         userEV=priorEV;SelectView(priorView);angles=smoothAngles=priorAngles;lens=priorFov;
         cabinAlong=priorCarPos;stationEye=priorPlatform;lateral=priorX;height=priorHeight;walkAcross=priorAcross;freeAlong=priorFree;orbitDistance=priorOrbit;orbitPivot=priorPivot;platformAcross=priorEdge;
         AudioListener.pause=false;audioRig.ResetMotion(m);DrawScene();
@@ -101,10 +102,27 @@ public sealed partial class RailDrive
         if(Key(w-149,y,134,52,"PNG 촬영",Teal,true))StartCoroutine(Capture());
         if(shot!="")TextAt(18,y-45,600,36,shot,16,Ink);
     }
+    int inspectView;
+    static readonly string[] inspectionTitles={"","전조등 · 측면","전면 · 승강장","레일 · 침목 · 자갈","기둥 · 바닥","점자 · 스크린도어","운전실 · 계기"};
     void MenuCamera()
     {
         float s=Time.unscaledTime;
         var cab=cars[0];
+        if(inspectView>0){
+            Vector3 from,to;float fov=42;
+            float z=stock==null?.04f:-.338f;
+            float y=stock==null?3.242f:3.08f;
+            switch(inspectView){
+                case 1:from=new Vector3(-1.58f,y+.084f,z+.46f);to=new Vector3(-1.06f,y,z);fov=35;break;
+                case 2:from=new Vector3(.31f,2.32f,5.1f);to=new Vector3(0,2.09f,-.5f);fov=45;break;
+                case 3:from=new Vector3(.086f,.52f,.57f);to=new Vector3(.58f,-.084f,1.67f);fov=52;break;
+                case 4:from=new Vector3(-2.86f,2.55f,-.39f);to=new Vector3(-4.9f,2.48f,-3.28f);fov=59;break;
+                case 5:from=new Vector3(-2.56f,1.614f,-1.53f);to=new Vector3(-2.06f,1.137f,-2.29f);fov=56;break;
+                default:from=new Vector3(-.52f,2.58f,-1.83f);to=new Vector3(-.386f,2.164f,-.89f);fov=46;break;
+            }
+            eye.transform.SetPositionAndRotation(cab.TransformPoint(from),cab.rotation*Quaternion.LookRotation(to-from));
+            eye.fieldOfView=fov;return;
+        }
         var eyeAt=cab.TransformPoint(-3.24f,2.57f+.083f*Mathf.Cos(s*.23f),4.75f+Mathf.Sin(s*.21f)*.58f);
         eye.transform.SetPositionAndRotation(eyeAt,Quaternion.LookRotation(cab.TransformPoint(1.58f,2.13f,-1.25f)-eyeAt));
         eye.fieldOfView=44;

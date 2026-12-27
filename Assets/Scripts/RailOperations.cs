@@ -224,6 +224,9 @@ public sealed partial class RailDrive
     void OnDestroy()
     {
         ReleaseOptics();
+        ReleaseCivil();
+        ReleaseIndicators();
+        if(gateWindowMesh)Destroy(gateWindowMesh);
         foreach(var mesh in decalMeshes)if(mesh)Destroy(mesh);
         if(signalDark)Destroy(signalDark);
         if(signalRed)Destroy(signalRed);

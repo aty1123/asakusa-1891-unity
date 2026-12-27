@@ -2,6 +2,7 @@ Shader "Asakusa/Rail Lit"
 {
  Properties {
   _BaseMap("Albedo atlas",2D)="white"{} _SignMap("Station signs",2D)="white"{}
+  _WayMap("Column & detail atlas",2D)="white"{} _DeckMap("Station deck irradiance",2D)="white"{}
   _Relief("Surface relief",2D)="bump"{} _Kind("Surface class",Float)=0
   _LampRole("Lamp circuit", Float)=0
   _Tint("Stock tint",Color)=(1,1,1,1)
@@ -29,17 +30,19 @@ Shader "Asakusa/Rail Lit"
    #define _CLEARCOAT 1
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+   TEXTURE2D(_WayMap); TEXTURE2D(_DeckMap);
    TEXTURE2D(_SignMap); SAMPLER(sampler_SignMap);
    TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
    #include "RailGeometry.hlsl"
    #include "RailFinish.hlsl"
-   struct Attr {float3 p:POSITION;half3 n:NORMAL;half4 c:COLOR;float2 uv:TEXCOORD0;float4 motion:TEXCOORD1;};
-   struct Var {float4 p:SV_POSITION;float3 ws:TEXCOORD0;half3 n:TEXCOORD1;half4 c:COLOR;float2 uv:TEXCOORD2;float4 aux:TEXCOORD3;half fog:TEXCOORD4;};
+   struct Attr {float3 p:POSITION;half3 n:NORMAL;half4 c:COLOR;float2 uv:TEXCOORD0;float4 motion:TEXCOORD1;float2 deck:TEXCOORD2;};
+   struct Var {float4 p:SV_POSITION;float3 ws:TEXCOORD0;half3 n:TEXCOORD1;half4 c:COLOR;float2 uv:TEXCOORD2;float4 aux:TEXCOORD3;half fog:TEXCOORD4;float2 deck:TEXCOORD5;};
    Var vert(Attr v){
      Var o=(Var)0;
      float3 normalOS=v.n; ApplyRailPose(v.p,normalOS,v.motion);
      o.ws=TransformObjectToWorld(v.p);o.p=TransformWorldToHClip(o.ws);o.n=TransformObjectToWorldNormal(normalOS);
-     o.c=v.c;o.uv=v.uv;o.aux=v.motion;o.fog=ComputeFogFactor(o.p.z);return o;
+     o.c=v.c;o.uv=v.uv;
+     o.aux=v.motion.y < -31.5 ? float4(v.motion.x,0.,.06,0.) : v.motion;o.deck=v.deck;o.fog=ComputeFogFactor(o.p.z);return o;
    }
    half4 frag(Var i):SV_Target{
      half3 color=i.c.rgb;half metal=.12h;half smooth=.55h;half3 emission=0;
@@ -47,7 +50,10 @@ Shader "Asakusa/Rail Lit"
      float3 toEye=SafeNormalize(GetCameraPositionWS()-i.ws);
      if(dot(n,toEye)<0)n=-n;
      half occlusion=1, coat=0; float3 bounced=0;
-     if(_Kind>6.5){
+     if(_Kind>7.5){
+        half3 lcd=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
+        return half4(MixFog(lcd*1.21,i.fog),1.);
+     }else if(_Kind>6.5){
         color=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
         half3 raw=SAMPLE_TEXTURE2D(_Relief,sampler_Relief,i.uv).rgb*2.-1.;
         half3 arm=SAMPLE_TEXTURE2D(_SignMap,sampler_SignMap,i.uv).rgb;
@@ -57,47 +63,91 @@ Shader "Asakusa/Rail Lit"
         n=SafeNormalize(n+tang*raw.x+bit*raw.y);
         metal=arm.b;occlusion=arm.r;smooth=1.-arm.g;
         if(i.c.a<.5){
-            if(_LampRole==6){ color=half3(.84,.79,.64);emission=color*3.4; }
+            if(_LampRole==6){ color=half3(.87,.876,.884);emission=color*3.4; }
             else color=half3(.024,.033,.04);
             smooth=.84;metal=.13;
         }
      }else if(_Kind>5.5){
-        float2 clothUV=RailPlanar(i.ws,n)*2;
-        float2 tex=RailTile(6,clothUV);
-        half3 cloth=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,tex,ddx(clothUV)*RailScale,ddy(clothUV)*RailScale).rgb;
-        color*=lerp(1,.5+3.4*cloth.g,.55*saturate(1.-abs(n.y)));
-        metal=0;smooth=.21;
+        // The portrait is bound only to front-facing garment and skin UVs.
+        // Rear surfaces use their own vertex albedo. Cloth weave stays in bind pose.
+        float2 clothUV=i.uv;
+        half3 albedo=SAMPLE_TEXTURE2D_LOD(_BaseMap,sampler_BaseMap,clothUV,0).rgb;
+        half rb=max(albedo.r,albedo.b);
+        half key=smoothstep(.002,.018,albedo.g-rb*1.105);
+        albedo.g=min(albedo.g,rb*1.06);
+        color=lerp(color,albedo,i.c.a*(1.-key));
+        metal=0;smooth=.23;occlusion=.96;
      }else if(_Kind>4.5){
         half4 base=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv)*_Tint;
-        clip(base.a-_MaskCut);color=base.rgb;metal=.14;smooth=.64;coat=.91;
+        clip(base.a-_MaskCut);color=base.rgb;metal=.035;smooth=.40;coat=.05;
      }else if(_Kind>3.5){
         float id=round(i.aux.x);float level=i.aux.y;
-        if(id>=32){
+        if(id>=96){
+          float indexWay=id-96;
+          float2 cellWay=float2(fmod(indexWay,8),3-floor(indexWay/8));
+          float2 uvWay=(cellWay+clamp(i.uv,.006,.994))/float2(8,4);
+          color*=SAMPLE_TEXTURE2D(_WayMap,sampler_SignMap,uvWay).rgb;
+          emission=color*.156;metal=.015;smooth=.39;
+        }else if(id>=32){
           float t=id-32;float2 cell=float2(fmod(t,4),15-floor(t/4));float2 uv=(cell+clamp(i.uv,.003,.997))/float2(4,16);
           color*=SAMPLE_TEXTURE2D(_SignMap,sampler_SignMap,uv).rgb;
-          emission=color*(i.aux.w>.5?.41:.23);
+          emission=color*(i.aux.w>.5?.255:.19);
         }else{
-          float2 cell=float2(fmod(id,4),3-floor(id/4));float2 uv=(cell+.007+frac(i.uv)*.986)/4;
-          float2 dx=ddx(i.uv)*.2465,dy=ddy(i.uv)*.2465;
-          color*=SAMPLE_TEXTURE2D_GRAD(_BaseMap,sampler_BaseMap,uv,dx,dy).rgb;
-          if(id==1||id==2||id==3||id==4||id==6||id==7||id==8||id==9){
-             int page=id==1?1:id==2?2:id==3?3:id==4||id==6?4:id==8?5:id==9?0:7;
-             float3 scan=RailScan(page,i.uv,i.ws,n,toEye,occlusion,smooth,metal);
-             color*=lerp(1.,scan,id==8?.38:.86);
-          }else{metal=0;smooth=.27;}
-          if(i.aux.w>.5){
-             if(id==15){coat=.45;smooth=.49;metal=.045;}
-             if(id==6 || id==4){smooth=lerp(smooth,.36,.58);metal=.01;}
-             if(id==8){metal=.67;smooth=clamp(smooth,.29,.68);}
-             if(id==5){
-                float2 d=frac(i.uv*5.)-.5;
-                float dots=1.-smoothstep(.21,.27,length(d));
-                color*=.92+.135*dots;
-                n=SafeNormalize(n+dots*float3(d.x,0,d.y)*.38);
+          float3 w=TransformWorldToObject(i.ws);
+          half luma=dot(color,half3(.2126,.7152,.0722));
+          half sat=(max(max(color.r,color.g),color.b)-min(min(color.r,color.g),color.b))/max(.015,luma);
+          if(id==1||id==2||id==3||id==4||id==6||id==7||id==9||id==20||level>1.05)
+             color=lerp(color,luma.xxx,(1.-smoothstep(.24,.52,sat))*.94);
+          metal=0;smooth=.28;
+          // A single material, at a physical scale, per surface.
+          if(id==1||id==2||id==9||id==20||id==19){
+             int page=id==1?1:id==19?5:2;
+             float2 basis=id==20?i.uv*2.2:id==19?i.uv*2.:i.uv;
+             float3 scan=RailScan(page,basis,i.ws,n,toEye,occlusion,smooth,metal);
+             color*=lerp(1.,scan,id==1?.92:id==9?.28:id==19?.67:.55);
+             if(id==1){color*=.68;smooth=clamp(smooth,.12,.32);}
+             if(id==19){metal=.33;smooth=clamp(smooth,.18,.42);}
+             if(id==2||id==9||id==20){
+                smooth=clamp(smooth,.13,.32);
+                float2 wallUV=float2(dot(w.xz,float2(.76,.89)),w.y);
+                float stains=SAMPLE_TEXTURE2D(_Relief,sampler_Relief,frac(wallUV*float2(.39,.044))).g;
+                float damp=(1.-smoothstep(.28,1.98,w.y+.57*stains))*smoothstep(.29,.72,stains);
+                color*=1.-.21*damp;smooth=lerp(smooth,.46,damp);
              }
+          }else if(id==3||id==4||id==6||id==7){
+             // Analytic, filtered grout. No second tile scan over a conflicting grid.
+             float2 grid=i.uv*(id==3?float2(3.333,3.333):id==6?float2(5.,5.):id==4?float2(1.7,3.3):float2(.6,3.));
+             float2 f=max(fwidth(grid),float2(.0001,.0001));
+             float2 edge=.5-abs(frac(grid)-.5);
+             float2 seam=(1.-smoothstep(.004-f*.5,.012+f*.5,edge))*(1.-smoothstep(.18,.68,f));
+             float mortar=max(seam.x,seam.y);
+             float grain=RailHash(float3(floor(grid),id))-.5;
+             float variation=1.-smoothstep(.23,.83,max(f.x,f.y));
+             float2 grainUV=RailTile(2,i.uv);
+             float tone=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,grainUV,RailFoot(ddx(i.uv)*RailScale),RailFoot(ddy(i.uv)*RailScale)).g;
+             color*=1.+grain*.057*variation+(tone-.37)*(id==3?.32:.125);
+             color*=1.-mortar*(id==3?.49:.37);
+             smooth=lerp(id==3?.35:.46,.17,mortar);occlusion=1.-mortar*.23;
+             coat=id==6?.16:0.;
+          }else if(id==8){metal=lerp(.43,.045,saturate(sat*2.3));smooth=.39;}
+          else if(id==5||id==16){smooth=id==16?.42:.31;occlusion=id==16?1.:.94;}
+          else if(id==15){coat=.18;smooth=.44;metal=.035;}
+          else if(id==17){
+             float2 rockUV=RailPlanar(w,n)*3.8;
+             float tone=SAMPLE_TEXTURE2D_GRAD(_ScanDiffuse,sampler_ScanDiffuse,RailTile(2,rockUV),RailFoot(ddx(rockUV)*RailScale),RailFoot(ddy(rockUV)*RailScale)).g;
+             color*=clamp(.71+.78*tone,.64,1.23);
+             smooth=.19;occlusion=lerp(.63,1.,smoothstep(.001,.035,w.y));
           }
-          bounced=i.aux.z*float3(1.,.963,.913);
-          emission=color*(level*level*.15+smoothstep(1.08,1.5,level)*3.);
+          else if(id==18||id==21){metal=id==18?.86:.72;smooth=id==18?.64:.43;}
+          else if(id==22){smooth=.24;metal=0.;}
+          half deckShadow=1;
+          if(i.deck.x>.0001 && i.aux.w>.5){
+             deckShadow=SAMPLE_TEXTURE2D(_DeckMap,sampler_SignMap,i.deck).r;
+             occlusion*=lerp(1.,deckShadow,.54);color*=lerp(1.,deckShadow,.29);
+             smooth=lerp(smooth,.43,.38);
+          }
+          bounced=i.aux.z*lerp(float3(.86,.89,.93),float3(.987,.994,1.),saturate(i.aux.z*4))*deckShadow;
+          emission=color*(level*level*(i.aux.w>.5?.005:.052)+smoothstep(1.08,1.5,level)*4.55);
         }
 
      }else if(_Kind>.5&&_Kind<1.5){
@@ -106,7 +156,15 @@ Shader "Asakusa/Rail Lit"
         if (_LampRole==1) drive=_RailLightLevels.x;
         if (_LampRole==2) drive=(color.r>color.g*3)?_RailLightLevels.y:0.;
         if (_LampRole==3) drive=_RailLightLevels.z;
-        if (_LampRole==4){color=lerp(half3(.222,.216,.181),half3(.94,.95,.82),saturate(_RailLightLevels.x));drive=_RailLightLevels.x*smoothstep(.3,.92,abs(dot(n,TransformObjectToWorldDir(float3(0,0,1)))));}
+        if (_LampRole==4 || _LampRole==7){
+           half lens=smoothstep(.77,.89,i.uv.y);
+           half trim=smoothstep(.18,.40,i.uv.y)*(1.-lens);
+           half power=_LampRole==4?saturate(_RailLightLevels.x):0.;
+           color=lerp(half3(.012,.015,.018),half3(.31,.34,.36),trim);
+           color=lerp(color,lerp(half3(.11,.13,.15),half3(.97,.968,.929),power),lens);
+           metal=trim*.78;coat=lens*.5;
+           drive=power*lens;
+        }
         if (_LampRole==5){color=lerp(half3(.056,.021,.026),half3(.65,.019,.016),_RailLightLevels.y);drive=_RailLightLevels.y;}
         if (_LampRole>0 && _LampRole<4) color*=lerp(.17,1.,saturate(drive));
         emission=color*drive*(_LampRole==0?2.:3.8);
@@ -116,7 +174,7 @@ Shader "Asakusa/Rail Lit"
      else{half paint=saturate((color.r-max(color.g,color.b))*4.);smooth=lerp(.4,.72,paint);emission=color*.045;}
      if(_Kind<.5||(_Kind>1.5&&_Kind<3.5)||(_Kind>4.5&&_Kind<5.5)){
         half lacquer=saturate((color.r-max(color.g,color.b))*5.);
-        coat=max(coat,lacquer*.94);
+        coat=max(coat,lacquer*.61);
         if(coat>.03){
            float3 local=TransformWorldToObject(i.ws);
            float3 noisePoint=local*510.;
@@ -124,15 +182,17 @@ Shader "Asakusa/Rail Lit"
            float lodWeight=1-smoothstep(.8,3.6,length(fwidth(noisePoint)));
            float fine=smoothstep(.69,.99,glint)*lodWeight;
            color*=1.+coat*(fine*.18-.012);
-           smooth=lerp(smooth,.65+.19*fine,coat);
-           metal=lerp(metal,.19+.24*fine,coat);
+           smooth=lerp(smooth,.59+.13*fine,coat);
+           metal=lerp(metal,.045+.08*fine,coat);
         }
      }
-     if(_Kind>3.5&&_Kind<4.5 && i.aux.x==8){
+     if(_Kind>3.5&&_Kind<4.5 && (i.aux.x==8||i.aux.x==18)){
         float3 axis=SafeNormalize(cross(n,abs(n.y)>.95?float3(1,0,0):float3(0,1,0)));
         float3 anis=SafeNormalize(cross(cross(toEye,axis),axis));
         n=SafeNormalize(n-anis*.12);
      }
+     if(_Kind<3.5||_Kind>4.5)
+        bounced+=float3(.97,.987,1.)*_PlatformFill*(.115+.060*saturate(n.y));
      InputData d=(InputData)0;d.positionWS=i.ws;d.normalWS=n;d.viewDirectionWS=toEye;
      d.shadowCoord=TransformWorldToShadowCoord(i.ws);d.bakedGI=SampleSH(n)+bounced;d.shadowMask=1;
      d.normalizedScreenSpaceUV=GetNormalizedScreenSpaceUV(i.p);

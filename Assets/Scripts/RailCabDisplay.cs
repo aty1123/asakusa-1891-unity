@@ -132,7 +132,7 @@ public sealed partial class RailDrive
     {
         var current = rail.stations[station]; var next = rail.stations[NextStop];
         Fill(12, 12, 370, 66, Panel); Fill(12, 12, 4, 66, Teal);
-        TextAt(28, 16, 222, 19, "ASAKUSA LINE   /   " + (stock == null ? "1001F" : "1891F"), 13, Muted);
+        TextAt(28, 16, 222, 19, "ASAKUSA  1.9.0   /   " + (stock == null ? "1001F" : "1891F"), 13, Muted);
         TextAt(28, 34, 230, 34, current.ko + "  ›  " + next.ko, 20, Ink, TextAnchor.MiddleLeft, true);
         TextAt(260, 33, 104, 35, next.code, 23, Teal, TextAnchor.MiddleRight, true);
         float progress = Mathf.InverseLerp(Marker(station), Marker(NextStop), m);
@@ -195,7 +195,8 @@ public sealed partial class RailDrive
             Fill(gx, gy, 310, 46, Panel);
             TextAt(gx + 10, gy + 2, 116, 40, Signed(-remaining) + " m", 19, Ink, TextAnchor.MiddleLeft, true);
             Fill(gx + 126, gy + 24, 172, 2, Edge);
-            Fill(gx + 172, gy + 22, 80, 5, Teal);
+            float window=platformDoors?Berth*10:40;
+            Fill(gx + 212-window, gy + 22, 2*window, 5, Teal);
             Fill(gx + 211, gy + 14, 2, 22, Ink);
             Fill(gx + 210 + Mathf.Clamp(-remaining * 10, -83, 83), gy + 9, 5, 29, Amber);
         }
@@ -219,7 +220,7 @@ public sealed partial class RailDrive
             if(Key(x-187,y+6+i*47,172,43,"0"+(i+1)+"     "+tabs[i],i==tab?Teal:Muted,i==tab)){tab=i;panelNotice="";}
         float left=x+20,top=y+101;
         Fill(left,y+368,650,1,Edge);
-        TextAt(left,y+373,652,53,"ASAKUSA LINE       /       "+(stock!=null?"1891F":"1001F")+"       /       "+Clock(TimeNow)+"       /       "+(autoDrive?"자동 운전":protection?"수동 운전":"자유 운전"),15,Muted);
+        TextAt(left,y+373,652,53,"v"+Application.version+"    /    "+(stock!=null?"1891F":"1001F")+"       /       "+Clock(TimeNow)+"       /       "+(autoDrive?"자동 운전":protection?"수동 운전":"자유 운전"),15,Muted);
         if (tab == 0)
         {
             for (int i = 0; i < viewNames.Length; i++)

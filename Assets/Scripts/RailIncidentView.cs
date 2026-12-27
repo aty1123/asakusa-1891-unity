@@ -50,7 +50,7 @@ public sealed partial class RailDrive
         ClearTape();RemoveWaiting();station=lastSafeStation;m=Marker(station);v=traction=regen=0;ResetSuspension();
         reverser=motionSign=1;notch=-5;air=1.11f;leaf=1;doorTime=0;doors=Doors.Open;
         recovered=false;completed=false;incidentDistance=20;audioRig.ResetMotion(m);Replan();
-        feedback="최근 정차역에 복귀";crowdStation=-1;ResetView();UpdateSignals();DrawScene();
+        feedback="최근 정차역에 복귀";crowdStation=footStation=-1;closeAfterCrossing=false;openAge=0;ResetView();UpdateSignals();DrawScene();
     }
     void IncidentHud(float w,float h)
     {

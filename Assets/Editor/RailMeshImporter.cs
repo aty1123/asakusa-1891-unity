@@ -5,7 +5,7 @@ using UnityEditor.AssetImporters;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-[ScriptedImporter(4, "rmesh")]
+[ScriptedImporter(6, "rmesh")]
 public sealed class RailMeshImporter : ScriptedImporter
 {
     public override void OnImportAsset(AssetImportContext ctx)
@@ -14,8 +14,8 @@ public sealed class RailMeshImporter : ScriptedImporter
         using var compressed = new GZipStream(source, CompressionMode.Decompress);
         using var r = new BinaryReader(compressed);
         int n = r.ReadInt32(), count = r.ReadInt32();
-        if(n==-170100){
-            ImportCorridor(ctx,r,count);
+        if(n==-170100 || n==-180100){
+            ImportCorridor(ctx,r,count,n==-180100);
             return;
         }
         var positions = new Vector3[n]; var normals = new Vector3[n];
@@ -73,7 +73,7 @@ public sealed class RailMeshImporter : ScriptedImporter
 
     // Route pages are offset from TrackOrigins, in signed millimetres.
     // Their survey frame is already rotated into the Unity coordinate system.
-    static void ImportCorridor(AssetImportContext ctx, BinaryReader reader, int faces)
+    static void ImportCorridor(AssetImportContext ctx, BinaryReader reader, int faces,bool deck)
     {
         if (faces < 1 || faces > 16000) throw new InvalidDataException("Invalid corridor count in "+ctx.assetPath);
         int n = faces * 4;
@@ -105,10 +105,47 @@ public sealed class RailMeshImporter : ScriptedImporter
             indices[id]=k;indices[id+1]=k+1;indices[id+2]=k+2;
             indices[id+3]=k;indices[id+4]=k+2;indices[id+5]=k+3;
         }
+        Vector2[] deckUV = null;
+        if(deck){
+            deckUV=new Vector2[n];
+            for(int k=0;k<n;k++) deckUV[k]=new Vector2(reader.ReadUInt16()/65536f,reader.ReadUInt16()/65536f);
+        }
         if(reader.BaseStream.ReadByte()!=-1)throw new InvalidDataException("Unexpected corridor data");
         var mesh = new Mesh {name=Path.GetFileNameWithoutExtension(ctx.assetPath),indexFormat=IndexFormat.UInt16};
         mesh.vertices=p;mesh.normals=normals;mesh.colors=colors;mesh.uv=tex;
-        mesh.SetUVs(1,aux);mesh.SetTriangles(indices,0);mesh.RecalculateBounds();
+        mesh.SetUVs(1,aux);if(deck)mesh.uv3=deckUV;
+        // Keep the continuous ballast underlay. The 190 rail profile, fasteners
+        // and sleepers replace precisely the 10+90 legacy quads in each module.
+        var detailed=new bool[faces];
+        if(deck){
+            for(int i=0;i<faces;i++){
+                if(mat[i]!=1)continue;
+                if(i<10 || i+90>=faces || mat[i-2]!=0 || mat[i-7]!=0 ||
+                   mat[i+1]!=2 || mat[i+76]!=2 || mat[i+90]!=8)
+                    throw new InvalidDataException("Unexpected rail module "+ctx.assetPath);
+                for(int j=i-10;j<=i+90;j++)detailed[j]=j!=i;
+            }
+        }
+        var active=new List<int>(faces*6);
+        for(int f=0;f<faces;f++){
+            if(detailed[f])continue;
+            int offset=f*6;
+            for(int j=0;j<6;j++)active.Add(indices[offset+j]);
+            // Seal both ends of eight-sided station pillars even for a camera above the slab.
+            if((mat[f]!=6&&mat[f]!=9)||f+8>faces||p[4*f+3].y-p[4*f].y<2.6f)continue;
+            bool closed=true;
+            for(int j=0;j<8;j++){
+                int a=(f+j)*4,b=(f+((j+1)%8))*4;
+                if(mat[f+j]!=mat[f] || p[a+1]!=p[b] || p[a+2]!=p[b+3]){closed=false;break;}
+            }
+            if(!closed)continue;
+            for(int j=1;j<7;j++){
+                int a=f*4,b=(f+j)*4,c=b+4;
+                active.Add(a);active.Add(b);active.Add(c);
+                active.Add(a+3);active.Add(c+3);active.Add(b+3);
+            }
+        }
+        mesh.SetTriangles(active,0);mesh.RecalculateBounds();
         ctx.AddObjectToAsset("mesh",mesh);ctx.SetMainObject(mesh);
     }
 }

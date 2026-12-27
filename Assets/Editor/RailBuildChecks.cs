@@ -123,6 +123,17 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
             if(!track||track.vertexCount<1000||track.vertexCount>64000)
                 throw new BuildFailedException("Track import failed at "+i);
         }
+        foreach(string id in new[]{"Cable190","Civil190","Feet190"}){
+            var layout=AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Resources/Rail/"+id+".bytes");
+            if(!layout||layout.bytes.Length<1024)throw new BuildFailedException("Missing route data "+id);
+        }
+        if(!AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Rail/CommuterAtlas.png"))
+            throw new BuildFailedException("Missing commuter atlas");
+        for(int i=1910;i<=1920;i++){
+            var part=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Parts/"+i+".rmesh");
+            if(!part||part.vertexCount<12||!part.HasVertexAttribute(VertexAttribute.TexCoord1))
+                throw new BuildFailedException("Missing 190 module "+i);
+        }
         InspectStock();
         InspectSoundBank("Bank", false);
         InspectSoundBank("Bank1891", true);
@@ -174,6 +185,8 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
         {
             var filter = renderer.GetComponent<MeshFilter>();
             var materials = renderer.sharedMaterials;
+            if(filter&&filter.sharedMesh&&!filter.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord1))
+                failures.Add(renderer.name+" has no isolated stock motion channel");
             if (!filter || !filter.sharedMesh || filter.sharedMesh.subMeshCount != materials.Length)
                 failures.Add(renderer.name + ": mesh/submesh slots inconsistent");
             foreach (var mat in materials)

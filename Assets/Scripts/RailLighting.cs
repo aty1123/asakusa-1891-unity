@@ -30,9 +30,9 @@ public sealed class RailLighting : MonoBehaviour
         Desk=PlayerPrefs.GetInt(prefix+"desk",0)!=0;
         // Analytic spot falloff. Keep the projector in front of the outer nose skin.
         for(int j=0;j<2;j++){
-            var position=modern?new Vector3(1.06f,3.08f,-.17f):new Vector3(1.055f,3.242f,.18f);
+            var position=modern?new Vector3(1.06f,3.08f,-.241f):new Vector3(1.055f,3.242f,.18f);
             position.x*=j==0?-1:1;
-            var light=Fixture(firstCar,position,"Forward headlamp",LightType.Spot,modern?4750:3350);
+            var light=Fixture(firstCar,position,"Forward headlamp",LightType.Spot,modern?5650:3900);
             light.shadows=LightShadows.Soft;
             light.shadowNearPlane=.16f;light.shadowBias=.035f;light.shadowNormalBias=.12f;
             light.shadowResolution=LightShadowResolution.High;
@@ -40,7 +40,7 @@ public sealed class RailLighting : MonoBehaviour
         }
         foreach(var car in cars){
             foreach(float z in new[]{-5.3f,-12.9f}){
-                var light=Fixture(car,new Vector3(0,modern?3.04f:3.10f,z),"Saloon ceiling",LightType.Point,modern?4600:4050);
+                var light=Fixture(car,new Vector3(0,modern?3.04f:3.10f,z),"Saloon ceiling",LightType.Point,modern?5250:4750);
                 light.range=5.1f;cabinLights.Add(light);
             }
         }
@@ -59,7 +59,7 @@ public sealed class RailLighting : MonoBehaviour
             stationProbe.transform.SetParent(transform,false);
             stationProbe.mode=ReflectionProbeMode.Custom;stationProbe.customBakedTexture=station;
             stationProbe.size=new Vector3(25,16,176);stationProbe.blendDistance=6;
-            stationProbe.intensity=.84f;stationProbe.boxProjection=false;
+            stationProbe.intensity=.46f;stationProbe.boxProjection=false;
         }
         UpdateLights(5);
     }
@@ -92,8 +92,8 @@ public sealed class RailLighting : MonoBehaviour
                             interiorMaterials.Add(original,lacquer);
                         }
                         slots[j]=lacquer;edited=true;
-                    }else if(id==33||id==65){
-                        slots[j]=assets.materials[id==33?"circuit4":"circuit5"];edited=true;
+                    }else if(id==33||id==65||id==66){
+                        slots[j]=assets.materials[id==33?"circuit4":id==66?"circuit7":"circuit5"];edited=true;
                     }else if((id>=6&&id<=11)||id==49||id==55||id==58){
                         if(!interiorMaterials.TryGetValue(original,out var copy)){
                             copy=new Material(original);interiorMaterials.Add(original,copy);
@@ -155,7 +155,7 @@ public sealed class RailLighting : MonoBehaviour
             var l=headlights[j];
             l.enabled=warmup>.001f;
             l.range=Mathf.Lerp(68,108,focus);l.spotAngle=Mathf.Lerp(48,33,focus);
-            l.innerSpotAngle=l.spotAngle*.60f;l.intensity=warmup*Mathf.Lerp(390,780,focus);
+            l.innerSpotAngle=l.spotAngle*.60f;l.intensity=warmup*Mathf.Lerp(260,610,focus);
             l.transform.localRotation=Quaternion.Euler(Mathf.Lerp(4.4f,1.9f,focus),j==0?-1.3f:1.3f,0);
         }
         foreach(var l in cabinLights){l.enabled=inside>.002f;l.intensity=3.1f*inside;}

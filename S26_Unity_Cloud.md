@@ -2,18 +2,16 @@
 
 Unity 6000.0.84f1과 URP 17.0.4를 사용한다. 신규 설치 기본 편성은 초기 1001F 8량이다. 첫 화면에서 1891F 4량도 고를 수 있다.
 
-## S26에서 1.7.0 업데이트
+## S26에서 1.9.0 업데이트
 
-기존 저장소가 연결되어 있으면 휴대폰 다운로드 폴더에 Asakusa_Update_170.zip을 저장한다. Termux에서 다음을 실행한다.
+기존 main에 1.7.0 또는 1.8.0을 적용했다면 Asakusa_Update_190.zip 하나만 내려받는다. 프로젝트 원본이 필요하면 Asakusa_Unity_190.zip을 쓴다.
 
 ```bash
-unzip -oq "$HOME/storage/downloads/Asakusa_Update_170.zip" -d "$HOME/keikyu-170" &&
-bash "$HOME/keikyu-170/Asakusa1001Unity/PhoneUpdate170/update-170.sh"
+unzip -oq "$HOME/storage/downloads/Asakusa_Update_190.zip" -d "$HOME/keikyu-190" &&
+bash "$HOME/keikyu-190/Asakusa1001Unity/PhoneUpdate190/update-190.sh"
 ```
 
-전체 프로젝트 Asakusa_1001F_Unity6_URP.zip에도 같은 경로의 스크립트가 들어 있다. 전체 ZIP을 받았다면 위 첫 줄의 파일 이름만 Asakusa_1001F_Unity6_URP.zip으로 바꾼다. 출력된 커밋 번호를 Unity Cloud에서 선택해 Android APK 빌드를 시작한다. 저장소를 처음 만드는 경우 전체 ZIP의 Asakusa1001Unity/phone-upload.sh를 사용한다.
-
-업데이트는 기존 비공개 저장소 aty1123/asakusa-1891-unity의 main을 임시 폴더로 읽는다. 변경 파일이 충돌하면 원격에 올리기 전에 멈춘다. 원본 RailSim 자산을 포함한 저장소를 공개하지 말고 기존 비공개 설정을 유지한다.
+전체 프로젝트는 첫 줄 파일명만 Asakusa_Unity_190.zip으로 바꾼다. --check를 붙이면 GitHub 접근 권한을 확인하고 종료한다. --login은 GitHub 웹 로그인 후 업데이트를 진행한다. 일반 실행은 main의 임시 사본에서 변경 대상 파일을 검증하고 기존 저장소 aty1123/asakusa-1891-unity의 main에 커밋과 푸시를 수행한다. 사용자가 수정한 파일이 충돌하면 중단한다. 서명과 원본 자산 보호를 위해 프로젝트 공개 상태를 확인한다. 토큰을 채팅으로 보낼 필요가 없다. Project subfolder는 GitHub 루트에 Assets가 있다면 비운다. 업로드 완료 후 커밋 번호를 대조해 Android 첫 빌드는 Clean Build로 진행한다. 시작 화면에 1.9.0이 표시되는지 확인한다. [로그와 모델 검사 기록](Check190.md)을 참고한다.
 
 ## 2. Unity가 해당 저장소를 읽도록 연결하기
 

@@ -77,7 +77,7 @@ Shader "Asakusa/Depth and air"
           }
        }
        float alpha=saturate(soot*.21*_Atmosphere.y);
-       float3 light=float3(1.,.88,.68)*scatter*_LampOrigin.w*_Atmosphere.y*.009;
+       float3 light=float3(1.,.965,.909)*scatter*_LampOrigin.w*_Atmosphere.y*.009;
        return half4(light+alpha*float3(.15,.16,.175),saturate(occl+alpha));
    }
    ENDHLSL

@@ -44,7 +44,7 @@ public sealed class RailAssets
             var m=new Material(lit);m.SetFloat("_Kind",materials.Count);
             if(key=="print")m.SetTexture("_BaseMap",Get<Texture2D>("train_south"));
             if(key=="toei")m.SetTexture("_BaseMap",Get<Texture2D>("toei"));
-            if(key=="world"){m.SetTexture("_BaseMap",Get<Texture2D>("tiles"));m.SetTexture("_SignMap",Get<Texture2D>("signs"));m.SetTexture("_Relief",Get<Texture2D>("relief"));}
+            if(key=="world"){m.SetTexture("_WayMap",Get<Texture2D>("way"));m.SetTexture("_DeckMap",Get<Texture2D>("deck"));m.SetTexture("_BaseMap",Get<Texture2D>("tiles"));m.SetTexture("_SignMap",Get<Texture2D>("signs"));m.SetTexture("_Relief",Get<Texture2D>("relief"));}
             materials.Add(key,m);
         }
         for(int i=1620;i<=1623;i++){
@@ -59,10 +59,10 @@ public sealed class RailAssets
         labels.SetTexture("_SignMap",Get<Texture2D>("placards"));materials.Add("labels",labels);
         var lacquer=new Material(lit); lacquer.SetFloat("_Kind",5);
         materials.Add("lacquer",lacquer);
-        var fabric=new Material(lit); fabric.SetFloat("_Kind",6);
+        var fabric=new Material(lit); fabric.SetFloat("_Kind",6);fabric.SetTexture("_BaseMap",Get<Texture2D>("CommuterAtlas"));
         materials.Add("cloth",fabric);
         // Dedicated circuits leave cab indicators and destination signs independent.
-        for(int role=1;role<=5;role++){
+        for(int role=1;role<=7;role++){
             var fixture=new Material(materials["lamp"]);
             fixture.SetFloat("_LampRole",role);
             materials.Add("circuit"+role,fixture);
