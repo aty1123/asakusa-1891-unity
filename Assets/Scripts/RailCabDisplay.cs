@@ -8,7 +8,7 @@ public sealed partial class RailDrive
         Edge = new Color32(63, 81, 96, 255), Ink = new Color32(241, 245, 242, 255),
         Muted = new Color32(169, 189, 198, 255), Teal = new Color32(95, 224, 194, 255),
         Amber = new Color32(255, 186, 100, 255), Red = new Color32(255, 110, 104, 255);
-    static readonly string[] tabs = { "카메라", "조명 · 화면", "소리", "운행", "주행 설정" };
+    static readonly string[] tabs = { "카메라", "조명 · 화면", "소리", "운행", "주행 설정", "차량 물리", "그래픽", "촬영 · 환경", "시각표" };
     static readonly string[] doorStates = { "열림", "닫는 중", "잠김", "여는 중" };
     GUIStyle lettering, touchKey;
     int tab, stops, preciseStops;
@@ -45,16 +45,19 @@ public sealed partial class RailDrive
         float y = (a.yMax - pixel.y) / scale;
         float x = (pixel.x - a.x) / scale;
         float w = a.width / scale, h = a.height / scale;
+        if(photoMode||replaying)return y<75||y>h-82;
         if (hidden) return y < 66 && x > w - 110;
+        if(x>w-147&&(y<140||Mathf.Abs(y-h*.5f)<76))return true;
+        if((view==1||view==3)&&x<318&&y>h-278)return true;
         if (view == 4 && x > w - 116 && y >= 84 && y <= 140) return true;
-        return (y < 84 && (x < 495 || x > w - 343)) || y > h - 91;
+        return (y < 84 && (x < 760 || x > w - 343)) || y > h - 91;
     }
     void OpenPanel(int page)
     {
         panelNotice=""; settings = true; tab = page; AudioListener.pause = true;
     }
     void ClosePanel() { settings = false; AudioListener.pause = false; }
-    void OnDisable() { if (settings) AudioListener.pause = false; }
+    void OnDisable() { AudioListener.pause = false; }
     void Reload(bool use1891)
     {
         ClosePanel();
@@ -78,6 +81,8 @@ public sealed partial class RailDrive
         GUI.matrix = Matrix4x4.TRS(new Vector3(a.x, Screen.height - a.yMax, 0), Quaternion.identity, new Vector3(scale, scale, 1));
         try
         {
+            if(startScreen){Menu(w,h);return;}
+            if(photoMode||replaying){ReviewHud(w,h);return;}
             if (incident) { IncidentHud(w,h); return; }
             if (completed) { Results(w, h); return; }
             if (settings) { ControlsPanel(w, h); return; }
@@ -92,7 +97,7 @@ public sealed partial class RailDrive
                 if (Key(w - 112, 88, 47, 50, "−", Muted)) height = Mathf.Max(1, height - .5f);
                 if (Key(w - 61, 88, 47, 50, "+", Muted)) height = Mathf.Min(9, height + .5f);
             }
-            DrivingDesk(w, h);
+            DrivingDesk(w, h);Utility(w,h);
             if (!string.IsNullOrEmpty(graphicsFault)) TextAt(14, 90, w - 28, 36, graphicsFault, 16, Red);
         }
         finally { GUI.matrix = previous; }
@@ -115,10 +120,11 @@ public sealed partial class RailDrive
     {
         var bounds = new Rect(x, y, w, h);
         bool pressed = GUI.Button(bounds, GUIContent.none, touchKey);
-        Fill(x, y, w, h, active ? c : Edge);
+        if(Event.current.type==EventType.Repaint)GUI.DrawTexture(bounds,Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,active?c:Edge,0,8);
         bool held = GUIUtility.hotControl != 0 && bounds.Contains(Event.current.mousePosition);
-        Fill(x + 1, y + 1, w - 2, h - 2, held ? Color.Lerp(Surface, c, .34f) : active ? Color.Lerp(Panel, c, .17f) : Surface);
-        if (active) Fill(x + 1, y + 1, 3, h - 2, c);
+        bool primary=c==Vermilion;
+        if(Event.current.type==EventType.Repaint)GUI.DrawTexture(new Rect(x+1,y+1,w-2,h-2),Texture2D.whiteTexture,ScaleMode.StretchToFill,true,0,held?Color.Lerp(Surface,c,.38f):primary?Vermilion:active?Color.Lerp(Panel,c,.13f):Surface,0,7);
+        if(primary)c=Color.white;
         TextAt(x + 3, y, w - 6, h, title, 17, c, TextAnchor.MiddleCenter, active);
         return pressed;
     }
@@ -135,7 +141,8 @@ public sealed partial class RailDrive
         float mid=390;
         if(Key(mid,12,100,50,direction,Teal))OpenPanel(4);
         bool ahead=gapToSignal>=0&&gapToSignal<250;
-        TextAt(mid+113,14,266,44,(protection?"보호 ON":"보호 OFF")+
+        if(Key(mid+113,12,252,32,Clock(TimeNow)+"     /     시각표",Ink))OpenPanel(8);
+        TextAt(mid+113,44,266,28,(protection?"보호 ON":"보호 OFF")+
             (ahead?(redSignal?"   정지  ":"   진행  ")+Distance(gapToSignal):""),16,ahead&&redSignal?Red:Muted);
         if (Key(w - 336, 12, 140, 50, viewNames[view], Teal)) OpenPanel(0);
         if (Key(w - 188, 12, 92, 50, "설정", Ink)) OpenPanel(1);
@@ -166,7 +173,7 @@ public sealed partial class RailDrive
         TextAt(538, y + 4, usable - 20, 22, $"{next.code}   {side} 승강장", 14, Muted);
         TextAt(538, y + 25, usable - 20, 38, Distance(remaining), 26, Ink, TextAnchor.MiddleLeft, true);
         if (Key(right - 310, y, 122, 68, doors == Doors.Open ? "문 닫기" : doors == Doors.Locked ? (protection && remaining < -4 && v < .025f ? "정위치 복귀" : "문 열기") : doorStates[(int)doors], Teal))
-            Door();
+            {if(autoDrive)SetAuto(false);Door();}
         if (Key(right - 182, y, 86, 68, "방송", Ink)) AnnounceNext(true);
         if (Key(right - 90, y, 90, 68, "발차음", Ink)) StationChime("depart1",view==3?platformStation:Nearest());
 
@@ -192,7 +199,10 @@ public sealed partial class RailDrive
             Fill(gx + 211, gy + 14, 2, 22, Ink);
             Fill(gx + 210 + Mathf.Clamp(-remaining * 10, -83, 83), gy + 9, 5, 29, Amber);
         }
-        if (!string.IsNullOrEmpty(hint))
+        if((view==1||view==3)&&!string.IsNullOrEmpty(feedback)){
+            Fill(322,y-39,406,32,Panel);TextAt(337,y-39,380,32,feedback,15,Muted);
+        }
+        if (!string.IsNullOrEmpty(hint) && view!=1 && view!=3)
         {
             Fill(12, y - 36, 450, 30, Panel);
             TextAt(25, y - 36, 425, 30, hint, 15, remaining < 0 ? Amber : Ink);
@@ -201,13 +211,15 @@ public sealed partial class RailDrive
     void ControlsPanel(float w, float h)
     {
         Fill(0, 0, w, h, new Color(0, .025f, .045f, .64f));
-        float x = (w - 694) / 2, y = (h - 396) / 2;
-        Fill(x, y, 694, 396, Panel); Fill(x, y, 694, 3, Teal);
-        TextAt(x + 22, y + 12, 495, 42, "운행 제어", 25, Ink, TextAnchor.MiddleLeft, true);
+        float x = (w - 694) / 2+96, y = (h - 438) / 2;
+        Fill(x-194,y,186,438,Panel);Fill(x,y,694,438,Panel);Fill(x+20,y+64,649,1,Edge);
+        TextAt(x + 22, y + 12, 495, 42, "ASAKUSA    /    "+tabs[tab], 22, Ink, TextAnchor.MiddleLeft, true);
         if (Key(x + 580, y + 10, 96, 48, "운전 복귀", Teal)) { ClosePanel(); return; }
         for (int i = 0; i < tabs.Length; i++)
-            if (Key(x + 20 + i * 132, y + 72, 126, 49, tabs[i], i == tab ? Teal : Muted, i == tab)) tab = i;
-        float left = x + 20, top = y + 142;
+            if(Key(x-187,y+6+i*47,172,43,"0"+(i+1)+"     "+tabs[i],i==tab?Teal:Muted,i==tab)){tab=i;panelNotice="";}
+        float left=x+20,top=y+101;
+        Fill(left,y+368,650,1,Edge);
+        TextAt(left,y+373,652,53,"ASAKUSA LINE       /       "+(stock!=null?"1891F":"1001F")+"       /       "+Clock(TimeNow)+"       /       "+(autoDrive?"자동 운전":protection?"수동 운전":"자유 운전"),15,Muted);
         if (tab == 0)
         {
             for (int i = 0; i < viewNames.Length; i++)
@@ -233,7 +245,7 @@ public sealed partial class RailDrive
             if (Key(left, top + 116, 651, 50, "후처리   " + State(cameraData.renderPostProcessing), Teal, cameraData.renderPostProcessing))
             {
                 cameraData.renderPostProcessing = !cameraData.renderPostProcessing;
-                PlayerPrefs.SetInt("RailPost", cameraData.renderPostProcessing ? 1 : 0);
+                PlayerPrefs.SetInt("RailPost160", cameraData.renderPostProcessing ? 1 : 0);
             }
             TextAt(left, top + 178, 655, 36, "후처리에는 전조등 블룸, 색 보정, 화면 가장자리 감광이 적용돼요.", 16, Muted);
         }
@@ -255,10 +267,14 @@ public sealed partial class RailDrive
             { assist = !assist; PlayerPrefs.SetInt("RailAssist", assist ? 1 : 0); }
             if (v < .01f && Key(left, top + 60, 651, 50, stock == null ? "1891F로 새 운행" : "1001F로 새 운행", Ink))
             { Reload(stock == null); return; }
-            TextAt(left, top + 120, 650, 40, $"직접 정차   {stops}회     ±1 m 이내   {preciseStops}회", 19, Ink);
+            TextAt(left, top + 120, 650, 40, $"운행 정차   {stops}회     ±1 m 이내   {preciseStops}회", 19, Ink);
             if (stops > 0) TextAt(left, top + 163, 650, 36, $"최근 오차   {Signed(lastError)} m     평균 절대 오차   {errorTotal / stops:0.00} m", 17, Muted);
         }
-        else OperationPanel(left,top);
+        else if(tab==4)OperationPanel(left,top);
+        else if(tab==5)PhysicalPanel(left,top);
+        else if(tab==6)LensPanel(left,top);
+        else if(tab==7)ReviewPanel(left,top);
+        else SchedulePanel(left,top);
     }
     void OperationPanel(float x,float y)
     {
@@ -268,7 +284,11 @@ public sealed partial class RailDrive
         if(Key(x,y+59,319,51,"신호 · 정차 보호   "+State(protection),protection?Teal:Amber,protection))ToggleProtection();
         if(Key(x+332,y+59,319,51,waiting==null?"대기 열차 배치":"대기 열차 회수",Ink))ToggleWaiting();
         TextAt(x,y+116,650,43,string.IsNullOrEmpty(panelNotice)?"정차 중 방향 선택 · 보호를 끄면 정지 신호와 역을 통과할 수 있어요.":panelNotice,17,Muted);
-        TextAt(x,y+167,650,44,$"무정차 통과   {passed}회",17,Ink);
+        if(!protection&&Key(x,y+166,317,52,"개문 주행   "+State(allowOpen),allowOpen?Amber:Muted,allowOpen)){
+            if(FreeDoors&&doors!=Doors.Locked&&v>.01f)panelNotice="정차 또는 닫힘 후 연동을 복구하세요.";
+            else allowOpen=!allowOpen;
+        }
+        TextAt(x+333,y+167,316,44,$"무정차 통과   {passed}회",17,Ink);
     }
     static string State(bool enabled) => enabled ? "켜짐" : "꺼짐";
     void SoundSwitch(float x, float y, int index, string title, ref bool enabled)
@@ -285,7 +305,7 @@ public sealed partial class RailDrive
         float x = (w - 490) / 2, y = (h - 240) / 2;
         Fill(x, y, 490, 240, Panel); Fill(x, y, 490, 3, Teal);
         TextAt(x + 25, y + 12, 435, 45, "아사쿠사선 운행 완료", 26, Ink, TextAnchor.MiddleLeft, true);
-        TextAt(x + 25, y + 69, 440, 34, $"직접 정차   {stops}회     ±1 m 이내   {preciseStops}회", 18, Muted);
+        TextAt(x + 25, y + 69, 440, 34, $"운행 정차   {stops}회     ±1 m 이내   {preciseStops}회", 18, Muted);
         if (stops > 0) TextAt(x + 25, y + 108, 440, 34, $"평균 정차 오차   {errorTotal / stops:0.00} m", 19, Teal);
         if (Key(x + 25, y + 165, 440, 51, "다시 운전", Teal, true)) Reload(stock != null);
     }

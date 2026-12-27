@@ -2,6 +2,8 @@
 #define ASAKUSA_RAIL_GEOMETRY
 CBUFFER_START(UnityPerMaterial)
 float4 _BaseMap_ST;
+float4 _Tint;
+float _MaskCut;
 float _Kind;
 float _LampRole;
 CBUFFER_END
@@ -11,7 +13,7 @@ float _Stride;
 
 void ApplyRailPose(inout float3 p, inout float3 n, float4 motion)
 {
-    if (_Kind >= 3.5) return;
+    if (_Kind >= 3.5 && abs(_Kind-6.)>.25) return;
     if (abs(motion.x) > .1)
         p.z += motion.y * (motion.x > 0 ? _RailMotion.x : _RailMotion.y);
     if (motion.z > 0){

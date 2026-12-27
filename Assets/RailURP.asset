@@ -15,24 +15,26 @@ MonoBehaviour:
   m_RendererDataList:
   - {fileID: 11400000, guid: 60688b14939f447d91c0b1f69c0998ea, type: 2}
   m_DefaultRendererIndex: 0
-  m_RequireDepthTexture: 0
+  m_RequireDepthTexture: 1
   m_RequireOpaqueTexture: 0
   m_SupportsHDR: 1
   m_MSAA: 4
   m_RenderScale: 1
   m_MainLightRenderingMode: 1
   m_MainLightShadowsSupported: 1
-  m_MainLightShadowmapResolution: 2048
+  m_MainLightShadowmapResolution: 4096
   m_AdditionalLightsRenderingMode: 1
   m_AdditionalLightsPerObjectLimit: 8
   m_AdditionalLightShadowsSupported: 1
-  m_AdditionalLightsShadowmapResolution: 2048
-  m_AdditionalLightsShadowResolutionTierHigh: 1024
+  m_AdditionalLightsShadowmapResolution: 4096
+  m_AdditionalLightsShadowResolutionTierHigh: 2048
   m_SupportsLightCookies: 1
   m_ReflectionProbeBlending: 1
   m_ReflectionProbeBoxProjection: 1
-  m_ShadowDistance: 55
-  m_ShadowCascadeCount: 2
+  m_ShadowDistance: 112
+  m_ShadowCascadeCount: 4
+  m_Cascade4Split: {x: 0.075, y: 0.225, z: 0.52}
+  m_CascadeBorder: 0.12
   m_Cascade2Split: 0.28
   m_ShadowDepthBias: 1
   m_ShadowNormalBias: 1

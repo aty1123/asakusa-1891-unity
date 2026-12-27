@@ -18,7 +18,7 @@ public sealed partial class RailDrive
     float waitingRear;
     readonly System.Collections.Generic.List<GameObject> buffers=new System.Collections.Generic.List<GameObject>();
     string incidentText="", panelNotice="";
-    int LastStopIndex => protection?6:0;
+    int LastStopIndex => throughLine||!protection?0:6;
     int Destination => motionSign>0?LastStopIndex:19;
 
     float WaitingGap => motionSign>0?waitingRear-m:m-18*cars.Length-(waitingRear+72);
@@ -37,7 +37,7 @@ public sealed partial class RailDrive
     void SetDirection(int order)
     {
         if(v>.015f || notch>0 || incident) {panelNotice="정차 후 핸들을 중립 또는 제동에 놓아 주세요.";return;}
-        v=traction=0;reverser=order;
+        if(autoDrive)SetAuto(false);v=traction=0;reverser=order;
         if(order!=0 && order!=motionSign)
         {
             motionSign=order; audioRig.StopAnnouncement(); Replan();
@@ -46,7 +46,9 @@ public sealed partial class RailDrive
     }
     void ToggleProtection()
     {
-        protection=!protection;
+        if(!protection && (doors!=Doors.Locked&&v>.01f)){panelNotice="문을 닫거나 정차 후 보호를 켜세요.";return;}
+        if(autoDrive)SetAuto(false);
+        protection=!protection;allowOpen=!protection;
         Replan();
         panelNotice=protection?"신호와 정차 보호 켜짐":"자유 운행 · 신호 통과 및 무정차 가능";
     }
@@ -93,15 +95,18 @@ public sealed partial class RailDrive
         float npcGap=waiting!=null?WaitingGap:float.PositiveInfinity;
         bool fromWaiting=waiting!=null && npcGap>=-1 && (gap<0 || crossedSignal || npcGap-52<gap);
         if(fromWaiting) {gap=npcGap-52; along=m+motionSign*gap;}
-        float cycle=Mathf.Repeat(elapsed+target*13,76);
-        if(!fromWaiting && gap>=0 && gap<210 && cycle>=20)signalCleared=true;
-        redSignal=fromWaiting || (!crossedSignal&&!signalCleared&&cycle<20);
+        nominalLimit=CurveLimit();
+        // A virtual preceding service clears each block 45 s after its published departure.
+        bool occupied=motionSign>0 && elapsed<Scheduled(target)-600+45;
+        if(!fromWaiting && gap>=0 && !occupied)signalCleared=true;
+        redSignal=fromWaiting || (!crossedSignal && (stopTest||(!signalCleared&&occupied)));
         gapToSignal=gap;signalAlong=along;
         if(!fromWaiting && gap < -1){crossedSignal=true;redSignal=false;}
     }
     float ProtectionBrake()
     {
-        if(!protection || doors!=Doors.Locked)return 0;
+        if(!protection)return 0;
+        if(v*3.6f>nominalLimit+.6f)return 1.11f;
         float bufferGap=motionSign>0?SouthBuffer-m:m-NorthBuffer;
         float limit=bufferGap-3;
         if(redSignal && gapToSignal>=-1)limit=Mathf.Min(limit,gapToSignal-1);
@@ -125,7 +130,7 @@ public sealed partial class RailDrive
         }
         // The swept interval catches a contact between physics steps.
         float step=(m-oldM)*motionSign;
-        if(waiting!=null && RailMotionRules.SweptContact(WaitingGap,step))
+        if(physicsOn && waiting!=null && RailMotionRules.SweptContact(WaitingGap,step))
         {
             m+=motionSign*WaitingGap;
             StartIncident("대기 열차 접촉",true,0);
@@ -134,7 +139,7 @@ public sealed partial class RailDrive
         if(m<=NorthBuffer || m>=SouthBuffer)
         {
             m=Mathf.Clamp(m,NorthBuffer,SouthBuffer);
-            if(v>.6f){StartIncident("차막이 접촉",false,0);return;}
+            if(physicsOn && v>.6f){StartIncident("차막이 접촉",false,0);return;}
             v=traction=regen=0;notch=-5;feedback="선로 끝 · 반대 방향을 선택하세요.";
         }
     }
@@ -160,8 +165,8 @@ public sealed partial class RailDrive
             Spring(ref slack[i],ref slackRate[i],draft,41,9.4f,dt);
         }
         sway=roll[0];
-        lateralLoadTime=Mathf.Clamp(lateralLoadTime+(Mathf.Abs(worst)>4.7f?1:-2)*dt,0,.55f);
-        if(lateralLoadTime>=.50f && v>3)StartIncident("곡선 횡하중 · 탈선",false,Mathf.Sign(worst));
+        lateralLoadTime=Mathf.Clamp(lateralLoadTime+(bendOn && Mathf.Abs(worst)>(grip==0?2.8f:grip==1?4.7f:5.6f)?1:-2)*dt,0,.55f);
+        if(physicsOn && bendOn && lateralLoadTime>=.50f && v>3)StartIncident("곡선 횡하중 · 탈선",false,Mathf.Sign(worst));
     }
     static void Spring(ref float x,ref float velocity,float equilibrium,float stiffness,float damping,float dt)
     {
@@ -184,7 +189,7 @@ public sealed partial class RailDrive
         var templates=rail.Nodes("Opposing");
         waiting=new Transform[4];
         for(int i=0;i<4;i++)
-            waiting[i]=rail.Instantiate(templates[i==0?1:i==3?2:0],transform);
+            {waiting[i]=rail.Instantiate(templates[i==0?1:i==3?2:0],transform); Detail(1611,waiting[i]);}
         PoseWaiting();
         panelNotice="같은 선로 245 m 앞에 대기 열차 배치";
     }
@@ -218,6 +223,8 @@ public sealed partial class RailDrive
     }
     void OnDestroy()
     {
+        ReleaseOptics();
+        foreach(var mesh in decalMeshes)if(mesh)Destroy(mesh);
         if(signalDark)Destroy(signalDark);
         if(signalRed)Destroy(signalRed);
         if(signalGreen)Destroy(signalGreen);

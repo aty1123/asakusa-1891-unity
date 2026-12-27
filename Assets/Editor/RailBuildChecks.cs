@@ -55,6 +55,10 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
             EditorUtility.CopySerialized(template, renderer);
             renderer.name = "RailForwardPlus";
             renderer.renderingMode = RenderingMode.ForwardPlus;
+            renderer.copyDepthMode = CopyDepthMode.AfterOpaques;
+            pipeline.shadowCascadeCount = 4;
+            pipeline.supportsCameraDepthTexture = true;
+            EditorUtility.SetDirty(pipeline);
             renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(packageData + "PostProcessData.asset");
             if (!renderer.postProcessData) throw new BuildFailedException("Missing URP post process data");
             EditorUtility.SetDirty(renderer);
@@ -91,6 +95,34 @@ public sealed class RailBuildChecks : IPreprocessBuildWithReport
             !(renderers.GetArrayElementAtIndex(0).objectReferenceValue is UniversalRendererData))
             throw new BuildFailedException("RailURP is missing its Universal Renderer.");
 
+        foreach(string map in new[]{"Diffuse","Masks","nor_gl"}){
+            string path="Assets/Resources/Surfaces/"+map+".jpg";
+            var image=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if(!image||image.width<4096)throw new BuildFailedException("PBR surface did not import: "+path);
+        }
+        foreach(string name in new[]{"RailLit","RailGlass","RailAir"}){
+            string path="Assets/Resources/Shaders/"+name+".shader";
+            var shader=AssetDatabase.LoadAssetAtPath<Shader>(path);
+            if(!shader||ShaderUtil.ShaderHasError(shader))throw new BuildFailedException("Rail shader check failed: "+path);
+        }
+        for(int i=1600;i<=1616;i++){
+            if(!AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Parts/"+i+".rmesh"))
+                throw new BuildFailedException("Missing detail geometry "+i);
+        }
+        for(int i=1620;i<=1623;i++){
+            if(!AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Parts/"+i+".rmesh"))
+                throw new BuildFailedException("Missing imported fixture "+i);
+            foreach(string suffix in new[]{"diff","nor_gl","arm"})
+                if(!AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Rail/Fixtures/"+i+"_"+suffix+".jpg"))
+                    throw new BuildFailedException("Missing fixture surface "+i+" "+suffix);
+        }
+        var signs=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Rail/signs.png");
+        if(!signs || signs.width<4096)throw new BuildFailedException("Sign atlas import failed");
+        for(int i=-6;i<=464;i++){
+            var track=AssetDatabase.LoadAssetAtPath<Mesh>("Assets/Resources/Rail/Track/"+i+".rmesh");
+            if(!track||track.vertexCount<1000||track.vertexCount>64000)
+                throw new BuildFailedException("Track import failed at "+i);
+        }
         InspectStock();
         InspectSoundBank("Bank", false);
         InspectSoundBank("Bank1891", true);
@@ -184,7 +216,8 @@ public sealed class RailShaderDiagnostics : IPreprocessShaders
     public int callbackOrder => int.MaxValue;
     public void OnProcessShader(Shader shader, ShaderSnippetData snippet, IList<ShaderCompilerData> variants)
     {
-        if (!string.Equals(snippet.passName, "RailLitForward", System.StringComparison.OrdinalIgnoreCase) &&
+        if (!string.Equals(snippet.passName, "RailAirForward", System.StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(snippet.passName, "RailLitForward", System.StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(snippet.passName, "RailGlassForward", System.StringComparison.OrdinalIgnoreCase)) return;
         if (variants.Count == 0)
             Debug.LogWarning($"[Asakusa] {snippet.passName} {snippet.shaderType} has no remaining shader variants.");

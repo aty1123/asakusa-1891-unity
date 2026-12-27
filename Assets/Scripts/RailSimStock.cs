@@ -6,6 +6,7 @@ using UnityEngine;
 public sealed class RailSimStock
 {
     public readonly Transform[] Cars = new Transform[4];
+    public Transform Truck(int car,int index)=>trucks[car,index];
     readonly Transform[,] axles = new Transform[4,4];
     readonly Transform[,] doors = new Transform[4,4];
     readonly Transform[,] trucks = new Transform[4,2];

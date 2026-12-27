@@ -3,22 +3,25 @@ using UnityEngine;
 
 public sealed class RailTextures : AssetPostprocessor
 {
-    public override uint GetVersion() => 2;
+    public override uint GetVersion() => 4;
 
     void OnPreprocessTexture()
     {
         bool stock = assetPath.StartsWith("Assets/RailSimArt/");
         bool route = assetPath.StartsWith("Assets/Resources/Rail/");
         bool optics = assetPath.StartsWith("Assets/Resources/Optics/");
-        if (!stock && !route && !optics) return;
+        bool scan = assetPath.StartsWith("Assets/Resources/Surfaces/");
+        if (!stock && !route && !optics && !scan) return;
         var t = (TextureImporter)assetImporter;
         bool panorama = optics && assetPath.EndsWith(".hdr");
-        t.sRGBTexture = !optics && !assetPath.EndsWith("/relief.png");
+        t.sRGBTexture = scan ? assetPath.EndsWith("Diffuse.jpg") : !optics && !assetPath.EndsWith("/relief.png");
+        bool fixture=assetPath.Contains("/Fixtures/");
+        if(fixture)t.sRGBTexture=assetPath.EndsWith("_diff.jpg");
         t.mipmapEnabled = true;
         t.filterMode = FilterMode.Trilinear;
         t.anisoLevel = optics ? 1 : 8;
         t.npotScale = TextureImporterNPOTScale.None;
-        t.wrapMode = stock ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+        t.wrapMode = stock || fixture ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
         if (stock && HasCutout(assetPath)){
             t.alphaIsTransparency = true;
             t.mipMapsPreserveCoverage = true;
@@ -32,8 +35,10 @@ public sealed class RailTextures : AssetPostprocessor
             settings.cubemapConvolution = TextureImporterCubemapConvolution.Specular;
             t.SetTextureSettings(settings);
         }
+        if((assetPath.EndsWith("placards.png")||assetPath.EndsWith("/signs.png")))t.maxTextureSize=4096;
+        if(scan){t.maxTextureSize=8192;t.anisoLevel=16;}
         var a = t.GetPlatformTextureSettings("Android");
-        a.name="Android"; a.overridden=true; a.maxTextureSize=panorama?256:2048;
+        a.name="Android"; a.overridden=true; a.maxTextureSize=scan?8192:panorama?512:(assetPath.EndsWith("placards.png")||assetPath.EndsWith("/signs.png"))?4096:2048;
         a.format=panorama?TextureImporterFormat.RGBAHalf:TextureImporterFormat.ASTC_4x4;
         a.compressionQuality=100;
         t.SetPlatformTextureSettings(a);

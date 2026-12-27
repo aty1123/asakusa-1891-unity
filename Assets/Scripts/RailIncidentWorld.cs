@@ -4,18 +4,22 @@ using UnityEngine;
 // Rail-constrained driving and off-rail PhysX use separate owners of the car transforms.
 public sealed class RailIncidentWorld
 {
-    struct Binding { public Transform visual,parent;public int sibling; }
+    struct Binding { public Transform visual,parent;public int sibling;public Vector3 scale; }
     readonly List<Binding> saved=new List<Binding>();
     readonly List<Rigidbody> bodies=new List<Rigidbody>();
     readonly GameObject root;
     Rigidbody focus;
+    readonly List<RailDamage> gauges=new List<RailDamage>();
+    readonly float yieldForce; readonly bool canBreak;
+    public float Damage {get{float result=0;foreach(var g in gauges)if(g)result=Mathf.Max(result,g.Severity);return result;}}
     float age;
     public Vector3 Focus => focus.worldCenterOfMass;
     public float Speed => focus.isKinematic?0:focus.linearVelocity.magnitude;
 
     public RailIncidentWorld(RailAssets rail,float at,Transform[] player,Transform[] waiting,
-        Transform[] opposing,float opposingSpeed,float velocity,float slip,bool hitBuffer,float bumperAt)
+        Transform[] opposing,float opposingSpeed,float velocity,float slip,bool hitBuffer,float bumperAt,float strength,bool couplers)
     {
+        yieldForce=strength;canBreak=couplers;
         root=new GameObject("Incident physics");
         float reach=Mathf.Clamp(Mathf.Abs(velocity)*10+90,180,760);
         float lo=at-player.Length*18-reach,hi=at+reach;
@@ -59,11 +63,13 @@ public sealed class RailIncidentWorld
         foreach(var visual in cars)
         {
             if(!visual.gameObject.activeSelf)continue;
-            saved.Add(new Binding{visual=visual,parent=visual.parent,sibling=visual.GetSiblingIndex()});
+            saved.Add(new Binding{visual=visual,parent=visual.parent,sibling=visual.GetSiblingIndex(),scale=visual.localScale});
             var obj=new GameObject("Car contact body");
             var t=obj.transform;t.SetParent(root.transform,false);
             t.SetPositionAndRotation(visual.TransformPoint(0,1.68f,centered?0:-9),visual.rotation);
             visual.SetParent(t,true);
+            var sensor=obj.AddComponent<RailDamage>();
+            sensor.Monitor(visual,yieldForce*.14f);gauges.Add(sensor);
             var shell=obj.AddComponent<BoxCollider>();shell.center=new Vector3(0,.28f,0);shell.size=new Vector3(2.70f,2.83f,17.84f);
             foreach(float z in new[]{-5.9f,5.9f})
             {
@@ -82,7 +88,7 @@ public sealed class RailIncidentWorld
         }
         return result;
     }
-    static void Couple(Rigidbody car,Rigidbody previous)
+    void Couple(Rigidbody car,Rigidbody previous)
     {
         var joint=car.gameObject.AddComponent<ConfigurableJoint>();
         Vector3 between=(car.position+previous.position)*.5f-Vector3.up*.72f;
@@ -94,20 +100,22 @@ public sealed class RailIncidentWorld
         joint.angularXMotion=joint.angularYMotion=joint.angularZMotion=ConfigurableJointMotion.Limited;
         joint.lowAngularXLimit=new SoftJointLimit{limit=-18};joint.highAngularXLimit=new SoftJointLimit{limit=18};
         joint.angularYLimit=new SoftJointLimit{limit=25};joint.angularZLimit=new SoftJointLimit{limit=17};
+        if(canBreak){joint.breakForce=yieldForce;joint.breakTorque=yieldForce*.8f;}
+        joint.linearLimitSpring=new SoftJointLimitSpring { spring=4800000,damper=285000 };
         joint.enableCollision=false;joint.projectionMode=JointProjectionMode.PositionAndRotation;
         joint.projectionDistance=.22f;joint.projectionAngle=15;
     }
     public void Step(float dt)
     {
-        if(age>=9)return;
+        if(age>=15)return;
         age+=dt;
-        if(age>=9)
+        if(age>=15)
             foreach(var body in bodies) {body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.isKinematic=true;}
     }
     public void Restore()
     {
         root.SetActive(false);
-        foreach(var item in saved){item.visual.SetParent(item.parent,true);item.visual.SetSiblingIndex(item.sibling);}
+        foreach(var item in saved){item.visual.SetParent(item.parent,true);item.visual.SetSiblingIndex(item.sibling);item.visual.localScale=item.scale;}
         Object.Destroy(root);
     }
 }

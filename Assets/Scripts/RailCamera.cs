@@ -18,6 +18,9 @@ public sealed partial class RailDrive
     }
     void ResetView()
     {
+        if(view==1){cabinAlong=3.72f;walkAcross=0;}
+        if(view==3)platformAcross=2.78f;
+        walkInput=Vector2.zero;
         int closest = Nearest(); platformStation = closest;
         platformSide = Left(closest) ? -1 : 1;
         stationEye = Marker(closest) - 27;
@@ -25,9 +28,9 @@ public sealed partial class RailDrive
         lateral = platformSide * 3.4f;
         height = 2.6f;
         interiorShift = Vector2.zero;
-        orbitDistance = 11;
-        orbitPivot = -5;
-        angles = view == 2 ? new Vector2(-platformSide * 28f, -9f) :
+        orbitDistance = 9;
+        orbitPivot = -2.5f;
+        angles = view == 2 ? new Vector2(180-platformSide * 19f, -4.5f) :
             view == 4 ? new Vector2(-platformSide * 28f, 0) : Vector2.zero;
         smoothAngles = angles;
         lens = 0;
@@ -97,13 +100,13 @@ public sealed partial class RailDrive
         {
             float yaw = angles.x * Mathf.Deg2Rad;
             float across = -delta.x * 18, forward = delta.y * 38;
-            lateral = Mathf.Clamp(lateral + across * Mathf.Cos(yaw) + forward * Mathf.Sin(yaw), -12, 12);
+            lateral = Mathf.Clamp(lateral + across * Mathf.Cos(yaw) + forward * Mathf.Sin(yaw), -18, 18);
             freeAlong += forward * Mathf.Cos(yaw) - across * Mathf.Sin(yaw);
         }
         else if (view == 2)
         {
             orbitPivot = Mathf.Clamp(orbitPivot + delta.x * 28, 3 - 18 * cars.Length, 2);
-            height = Mathf.Clamp(height - delta.y * 8, 1.5f, 6);
+            height = Mathf.Clamp(height - delta.y * 8, 1.5f, 8.16f);
         }
         else if (view == 3) stationEye = Mathf.Clamp(stationEye - delta.x * 65, Marker(platformStation) - 140, Marker(platformStation) - 2);
         else interiorShift = Vector2.Min(Vector2.Max(interiorShift + new Vector2(-delta.x, delta.y) * .7f, new Vector2(-.30f, -.30f)), new Vector2(.30f, .30f));
@@ -121,7 +124,13 @@ public sealed partial class RailDrive
         {
             var seat = view == 0 ? new Vector3(-.55f, 2.66f, -1.96f) : new Vector3(-.15f, 2.47f, -2.98f);
             var forward = view == 0 ? new Vector3(.02f, -.33f, 3.74f) : new Vector3(.17f, -.28f, -10.36f);
-            pos = head.TransformPoint(seat + new Vector3(interiorShift.x, interiorShift.y, 0));
+            if(view==1){
+                int car=Mathf.Clamp(Mathf.FloorToInt(cabinAlong/18),0,cars.Length-1);
+                head=cars[car];
+                seat=new Vector3(walkAcross,(stock==null?2.715f:2.61f)+Mathf.Sin(footPhase)*.026f,-cabinAlong+18*car);
+            }
+            float inertia=Mathf.Clamp((traction-regen-air)*.022f,-.025f,.025f)*Mathf.Clamp01(v);
+            pos = head.TransformPoint(seat + new Vector3(view==0?interiorShift.x:0, interiorShift.y, -inertia));
             facing = head.rotation * Quaternion.LookRotation(forward) * tilt * Quaternion.Euler(0,0,-sway*.18f);
         }
         else if (view == 2)
@@ -130,14 +139,20 @@ public sealed partial class RailDrive
             var pivot = rail.SouthPoint(along) + Vector3.up * height;
             facing = rail.SouthFacing(along) * tilt;
             pos = pivot - facing * Vector3.forward * orbitDistance;
+            if(DistanceFromPlatform(along)>3){
+                var axes=rail.SouthFacing(along);
+                Vector3 local=Quaternion.Inverse(axes)*(pos-pivot);
+                local.x=Mathf.Clamp(local.x,-2.22f,2.25f);local.y=Mathf.Min(local.y,4.25f-height);
+                pos=pivot+axes*local;
+            }
             pos.y = Mathf.Max(pos.y, rail.SouthPoint(along).y + .85f);
             facing = Quaternion.LookRotation(pivot - pos);
         }
         else if (view == 3)
         {
-            pos = rail.SouthPoint(stationEye) + rail.SouthFacing(stationEye) * new Vector3(platformSide * 3.3f, 2.69f, 0);
-            var aim = rail.SouthPoint(Mathf.Clamp(m - 4, stationEye - 18, stationEye + 23)) + Vector3.up * 2.13f;
-            facing = Quaternion.LookRotation(aim - pos) * tilt;
+            pos = rail.SouthPoint(stationEye) + rail.SouthFacing(stationEye) * new Vector3(platformSide * platformAcross, 2.69f+Mathf.Sin(footPhase)*.026f, 0);
+
+            facing=rail.SouthFacing(stationEye)*Quaternion.Euler(0,-90*platformSide,0)*tilt;
         }
         else if(view==5)
         {
@@ -148,7 +163,7 @@ public sealed partial class RailDrive
         }
         else
         {
-            freeAlong = Mathf.Clamp(freeAlong, m - 165, m + 85);
+            freeAlong = Mathf.Clamp(freeAlong, m - 164, m + 142);
             pos = rail.SouthPoint(freeAlong) + rail.SouthFacing(freeAlong) * new Vector3(lateral, height, 0);
             facing = rail.SouthFacing(freeAlong) * tilt;
         }

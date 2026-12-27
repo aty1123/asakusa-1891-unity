@@ -28,12 +28,12 @@ public sealed class RailLighting : MonoBehaviour
         Tail=PlayerPrefs.GetInt(prefix+"tail",1)!=0;
         Cabin=PlayerPrefs.GetInt(prefix+"cabin",1)!=0;
         Desk=PlayerPrefs.GetInt(prefix+"desk",0)!=0;
-        var cookie=Resources.Load<Texture2D>("Optics/Beam");
+        // Analytic spot falloff. Keep the projector in front of the outer nose skin.
         for(int j=0;j<2;j++){
-            var position=modern?new Vector3(1.06f,3.08f,-.37f):new Vector3(1.055f,3.242f,-.01f);
+            var position=modern?new Vector3(1.06f,3.08f,-.17f):new Vector3(1.055f,3.242f,.18f);
             position.x*=j==0?-1:1;
             var light=Fixture(firstCar,position,"Forward headlamp",LightType.Spot,modern?4750:3350);
-            light.cookie=cookie;light.shadows=LightShadows.Soft;
+            light.shadows=LightShadows.Soft;
             light.shadowNearPlane=.16f;light.shadowBias=.035f;light.shadowNormalBias=.12f;
             light.shadowResolution=LightShadowResolution.High;
             headlights[j]=light;
@@ -83,6 +83,15 @@ public sealed class RailLighting : MonoBehaviour
                     if(!original || !RailSimStock.TryMaterialIndex(original.name,out int id))continue;
                     if(id==38){
                         slots[j]=assets.materials["glass"];edited=true;
+                    }else if(id==0||id==2||id==3||id==5){
+                        if(!interiorMaterials.TryGetValue(original,out var lacquer)){
+                            lacquer=new Material(assets.materials["lacquer"]);
+                            lacquer.SetTexture("_BaseMap",original.GetTexture("_BaseMap"));
+                            lacquer.SetColor("_Tint",original.GetColor("_BaseColor"));
+                            lacquer.SetFloat("_MaskCut",original.GetFloat("_AlphaClip")>.5f?original.GetFloat("_Cutoff"):0);
+                            interiorMaterials.Add(original,lacquer);
+                        }
+                        slots[j]=lacquer;edited=true;
                     }else if(id==33||id==65){
                         slots[j]=assets.materials[id==33?"circuit4":"circuit5"];edited=true;
                     }else if((id>=6&&id<=11)||id==49||id==55||id==58){
@@ -104,6 +113,16 @@ public sealed class RailLighting : MonoBehaviour
                 if(edited)renderer.sharedMaterials=slots;
             }
         }
+    }
+
+    public void SetOptics(Material mat)
+    {
+        var l=headlights[0];var r=headlights[1];
+        Vector3 at=(l.transform.position+r.transform.position)*.5f;
+        Vector3 axis=(l.transform.forward+r.transform.forward).normalized;
+        mat.SetVector("_LampOrigin",new Vector4(at.x,at.y,at.z,warmup));
+        mat.SetVector("_LampVector",new Vector4(axis.x,axis.y,axis.z,Mathf.Tan(l.spotAngle*Mathf.Deg2Rad*.42f)));
+        mat.SetVector("_LampRight",l.transform.parent.right);
     }
 
     public void SetStation(RailAssets route,float marker){
@@ -136,7 +155,7 @@ public sealed class RailLighting : MonoBehaviour
             var l=headlights[j];
             l.enabled=warmup>.001f;
             l.range=Mathf.Lerp(68,108,focus);l.spotAngle=Mathf.Lerp(48,33,focus);
-            l.innerSpotAngle=l.spotAngle*.60f;l.intensity=warmup*Mathf.Lerp(145,238,focus);
+            l.innerSpotAngle=l.spotAngle*.60f;l.intensity=warmup*Mathf.Lerp(390,780,focus);
             l.transform.localRotation=Quaternion.Euler(Mathf.Lerp(4.4f,1.9f,focus),j==0?-1.3f:1.3f,0);
         }
         foreach(var l in cabinLights){l.enabled=inside>.002f;l.intensity=3.1f*inside;}

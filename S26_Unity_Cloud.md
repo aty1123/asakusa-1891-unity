@@ -1,17 +1,19 @@
 # S26에서 Unity판 APK 빌드하기
 
-Unity 6000.0.84f1과 URP 17.0.4를 사용한다. 신규 설치 기본 편성은 초기 1001F 8량이다. 정차 중 설정의 운행 탭에서 1891F 4량으로 새 운행을 시작할 수 있다.
+Unity 6000.0.84f1과 URP 17.0.4를 사용한다. 신규 설치 기본 편성은 초기 1001F 8량이다. 첫 화면에서 1891F 4량도 고를 수 있다.
 
-## S26에서 1.5.0 업데이트
+## S26에서 1.7.0 업데이트
 
-기존 저장소가 연결되어 있으면 휴대폰 다운로드 폴더에 Asakusa_Update_150.zip을 저장한다. Termux에서 다음을 실행한다.
+기존 저장소가 연결되어 있으면 휴대폰 다운로드 폴더에 Asakusa_Update_170.zip을 저장한다. Termux에서 다음을 실행한다.
 
 ```bash
-unzip -oq "$HOME/storage/downloads/Asakusa_Update_150.zip" -d "$HOME/keikyu-150" &&
-bash "$HOME/keikyu-150/Asakusa1001Unity/PhoneUpdate150/update-150.sh"
+unzip -oq "$HOME/storage/downloads/Asakusa_Update_170.zip" -d "$HOME/keikyu-170" &&
+bash "$HOME/keikyu-170/Asakusa1001Unity/PhoneUpdate170/update-170.sh"
 ```
 
 전체 프로젝트 Asakusa_1001F_Unity6_URP.zip에도 같은 경로의 스크립트가 들어 있다. 전체 ZIP을 받았다면 위 첫 줄의 파일 이름만 Asakusa_1001F_Unity6_URP.zip으로 바꾼다. 출력된 커밋 번호를 Unity Cloud에서 선택해 Android APK 빌드를 시작한다. 저장소를 처음 만드는 경우 전체 ZIP의 Asakusa1001Unity/phone-upload.sh를 사용한다.
+
+업데이트는 기존 비공개 저장소 aty1123/asakusa-1891-unity의 main을 임시 폴더로 읽는다. 변경 파일이 충돌하면 원격에 올리기 전에 멈춘다. 원본 RailSim 자산을 포함한 저장소를 공개하지 말고 기존 비공개 설정을 유지한다.
 
 ## 2. Unity가 해당 저장소를 읽도록 연결하기
 
